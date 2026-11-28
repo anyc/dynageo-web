@@ -44,3 +44,5 @@ canvas:focus-visible{outline:2px solid #287d72;outline-offset:-2px}
 .favorite-item .favorite-remove{height:36px}
 @media(max-width:640px){.tools{min-width:0}.tool-menu{width:100%}.tool-menu-summary{min-height:34px}.tool-menu-panel{top:46px;max-height:calc(100vh - 54px)}.tool-menu-items{grid-template-columns:repeat(auto-fit,minmax(150px,1fr))}}
 #activeToolLabel{min-width:0;white-space:normal;line-height:1.15;overflow-wrap:anywhere}
+
+.color-control{display:flex;align-items:center;gap:6px;flex-shrink:0;color:#53616b;font-size:12px}.color-control input{width:30px;height:30px;padding:1px;border:1px solid #e2e8eb;border-radius:6px;background:#fff;cursor:pointer}.color-control input:disabled,.actions #resetColor:disabled{opacity:.45;cursor:not-allowed}

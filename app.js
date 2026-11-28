@@ -13,6 +13,23 @@
     circle: "#60808a",
     intersection: "#d18b55",
   };
+  function colorFor(o) {
+    if (o.color) return o.color;
+    if (
+      [
+        "text",
+        "comment",
+        "number",
+        "expression",
+        "distance",
+        "length",
+        "area",
+        "angle",
+      ].includes(o.type)
+    ) return "#344e55";
+    if (o.type === "ellipse" || o.type === "ellipsearc") return "#60808a";
+    return colors[o.type] || "#597c82";
+  }
   let objects = [],
     tool = "select",
     selected = null,
@@ -327,7 +344,7 @@
           ctx.translate((a.x + b.x) / 2, (a.y + b.y) / 2);
           ctx.scale(1 / zoom, 1 / zoom);
           ctx.font = "12px DM Sans, sans-serif";
-          ctx.fillStyle = "#344e55";
+          ctx.fillStyle = o.color || "#344e55";
           ctx.fillText(Math.hypot(b.x - a.x, b.y - a.y).toFixed(2), 8, -8);
           ctx.restore();
         }
@@ -341,7 +358,7 @@
         ctx.translate(length.x, length.y);
         ctx.scale(1 / zoom, 1 / zoom);
         ctx.font = "12px DM Sans, sans-serif";
-        ctx.fillStyle = "#344e55";
+        ctx.fillStyle = o.color || "#344e55";
         ctx.fillText(
           (length.approximate ? "≈" : "") + length.value.toFixed(2),
           8,
@@ -372,7 +389,7 @@
         ctx.translate(area.x, area.y);
         ctx.scale(1 / zoom, 1 / zoom);
         ctx.font = "12px DM Sans, sans-serif";
-        ctx.fillStyle = "#344e55";
+        ctx.fillStyle = o.color || "#344e55";
         ctx.fillText(area.value.toFixed(2), 8, -8);
         ctx.restore();
       }
@@ -410,7 +427,7 @@
           const d = Math.abs(delta);
           ctx.beginPath();
           ctx.arc(b.x, b.y, 24 / zoom, u, u + delta, delta < 0);
-          ctx.strokeStyle = "#d18b55";
+          ctx.strokeStyle = o.color || "#d18b55";
           ctx.lineWidth = 1.4 / zoom;
           ctx.stroke();
           text = (d * 180 / Math.PI).toFixed(1) + "°";
@@ -418,7 +435,7 @@
         ctx.translate(x, y);
         ctx.scale(1 / zoom, 1 / zoom);
         ctx.font = "12px DM Sans, sans-serif";
-        ctx.fillStyle = "#344e55";
+        ctx.fillStyle = o.color || "#344e55";
         String(text).split("\n").forEach((line, i) =>
           ctx.fillText(line, 8, -8 + i * 15)
         );
@@ -551,7 +568,7 @@
       ctx.restore();
       ctx.strokeStyle = o.id === (typeof hover === "object" ? hover?.id : hover)
         ? "#d18b55"
-        : "#60808a";
+        : colorFor(o);
       ctx.lineWidth = 1.7 / zoom;
       ctx.stroke();
       return;
@@ -563,11 +580,11 @@
       ctx.moveTo(pts[0].x, pts[0].y);
       for (const p of pts.slice(1)) ctx.lineTo(p.x, p.y);
       ctx.closePath();
-      ctx.fillStyle = "#287d7218";
+      ctx.fillStyle = o.color ? o.color + "18" : "#287d7218";
       ctx.fill();
       ctx.strokeStyle = o.id === (typeof hover === "object" ? hover?.id : hover)
         ? "#d18b55"
-        : "#597c82";
+        : colorFor(o);
       ctx.lineWidth = 1.7 / zoom;
       ctx.stroke();
       return;
@@ -579,7 +596,7 @@
       ["distance", "angle", "text"].includes(o.type)
     ) return;
     const hot = o.id === (typeof hover === "object" ? hover?.id : hover);
-    ctx.strokeStyle = hot ? "#d18b55" : colors[o.type];
+    ctx.strokeStyle = hot ? "#d18b55" : colorFor(o);
     ctx.lineWidth = (hot ? 3 : 1.7) / zoom;
     ctx.beginPath();
     if (o.type === "arc") {
@@ -636,14 +653,10 @@
       0,
       Math.PI * 2,
     );
-    ctx.fillStyle = hot
-      ? "#e7a36b"
-      : o.id === selected
-      ? "#e7a36b"
-      : colors.point;
+    ctx.fillStyle = colorFor(o);
     ctx.fill();
-    ctx.strokeStyle = "#fff";
-    ctx.lineWidth = 1.5 / zoom;
+    ctx.strokeStyle = hot || o.id === selected ? "#e7a36b" : "#fff";
+    ctx.lineWidth = (hot || o.id === selected ? 2.5 : 1.5) / zoom;
     ctx.stroke();
     ctx.save();
     ctx.translate(o.x, o.y);
@@ -654,6 +667,11 @@
     ctx.restore();
   }
   function renderList() {
+    const colored = objects.find((o) => o.id === selected && !o.hidden);
+    const canColor = !!colored && colored.type !== "image";
+    $("#objectColor").disabled = !canColor;
+    $("#objectColor").value = canColor ? colorFor(colored) : "#000000";
+    $("#resetColor").disabled = !canColor || !colored.color;
     $("#objectCount").textContent = objects.filter((o) => !o.hidden).length;
     const list = $("#objectList");
     if (!objects.length) {
@@ -1780,7 +1798,7 @@
       } else ctx.lineTo(q.x, q.y);
       previous = q;
     }
-    ctx.strokeStyle = hot ? "#d18b55" : "#597c82";
+    ctx.strokeStyle = hot ? "#d18b55" : colorFor(shape);
     ctx.lineWidth = (hot ? 3 : 1.7) / zoom;
     ctx.stroke();
   }
@@ -4441,6 +4459,12 @@
       ) throw Error("Invalid object");
       ids.add(o.id);
       if (
+        o.color !== undefined &&
+        (typeof o.color !== "string" || !/^#[0-9a-f]{6}$/i.test(o.color))
+      ) {
+        throw Error("Invalid object color");
+      }
+      if (
         ["point", "text", "comment", "image", "number", "expression"].includes(
           o.type,
         ) && (!Number.isFinite(o.x) || !Number.isFinite(o.y))
@@ -4695,6 +4719,28 @@
     };
     reader.onerror = () => setStatus("Could not load image");
     reader.readAsDataURL(file);
+  };
+  $("#objectColor").onchange = (event) => {
+    const o = objects.find((v) => v.id === selected && !v.hidden);
+    const color = event.target.value.toLowerCase();
+    if (
+      !o || o.type === "image" || !/^#[0-9a-f]{6}$/.test(color) ||
+      o.color === color
+    ) return;
+    saveHistory();
+    o.color = color;
+    hover = null;
+    draw();
+    setStatus("Color updated");
+  };
+  $("#resetColor").onclick = () => {
+    const o = objects.find((v) => v.id === selected && !v.hidden);
+    if (!o || o.type === "image" || !o.color) return;
+    saveHistory();
+    delete o.color;
+    hover = null;
+    draw();
+    setStatus("Default color restored");
   };
   $("#editObject").onclick = () => {
     const o = objects.find((v) => v.id === selected);
