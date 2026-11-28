@@ -1,0 +1,28 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>DynaGeo Web</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand"><span class="brand-mark">△</span><span>DynaGeo <small>WEB</small></span></div>
+    <nav class="tools" aria-label="Construction tools">
+      <button class="tool active" data-tool="select" title="Select and move (V)"><b>↖</b><span>Select</span></button>
+      <button class="tool" data-tool="point" title="Free point (P)"><b>•</b><span>Point</span></button>
+      <button class="tool" data-tool="line" title="Line through two points (L)"><b>╱</b><span>Line</span></button>
+      <button class="tool" data-tool="ray" title="Ray through two points"><b>↗</b><span>Ray</span></button>
+      <button class="tool" data-tool="segment" title="Segment between two points (S)"><b>／</b><span>Segment</span></button>
+      <button class="tool" data-tool="circle" title="Circle by center and point (C)"><b>◯</b><span>Circle</span></button>
+      <button class="tool" data-tool="intersection" title="Intersection (I)"><b>×</b><span>Intersect</span></button>
+      <button class="tool" data-tool="midpoint" title="Midpoint of two points (M)"><b>◇</b><span>Midpoint</span></button>
+    </nav>
+    <div class="actions"><button id="undo" title="Undo">↶</button><button id="redo" title="Redo">↷</button><i></i><button id="new">New</button><button id="open">Open</button><button id="save" class="primary">Save</button><input id="file" type="file" accept=".json,.geo,.geox,application/json" hidden></div>
+  </header>
+  <main><section class="stage"><canvas id="board" aria-label="Geometry construction canvas"></canvas><div id="hint" class="hint">Select and drag points · Choose a tool to construct</div><div class="zoom"><button id="zoomOut">−</button><span id="zoomText">100%</span><button id="zoomIn">+</button><button id="fit" title="Fit drawing">⌗</button></div></section>
+  <aside class="sidebar"><div class="panel-head"><div><span class="eyebrow">DRAWING</span><h1 id="drawingName">Untitled construction</h1></div><button id="rename" title="Rename">✎</button></div><div class="section-title">OBJECTS <span id="objectCount">0</span></div><div id="objectList" class="object-list"><div class="empty">Your construction objects will appear here.</div></div><div class="inspector"><div class="section-title">INSPECTOR</div><div id="inspectContent" class="inspect-empty">Select an object to see its details.</div></div><div class="sidebar-foot"><span class="status-dot"></span><span id="status">Ready</span><span class="coordinates" id="coords">x: — &nbsp; y: —</span></div></aside></main>
+  <script src="app.js"></script>
+</body>
+</html>
