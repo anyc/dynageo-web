@@ -13,4 +13,5 @@ Run the interaction and expression checks with:
 ```sh
 node tests/geometry-interactions.cjs
 node tests/expressions.cjs
+node tests/conics.cjs
 ```

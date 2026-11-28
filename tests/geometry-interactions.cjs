@@ -16,7 +16,8 @@ function element(selector) {
 const toolNames = [...fs.readFileSync('index.html','utf8').matchAll(/data-tool="([^"]+)"/g)].map(m=>m[1]);
 const tools = toolNames.map(name => {const el=element(`tool:${name}`);el.dataset.tool=name;return el});
 require('../expressions.js');
-const sandbox = {DynaExpressions:globalThis.DynaExpressions,document:{querySelector:element,querySelectorAll:s=>s==='.tool'?tools:[]},
+require('../geometry.js');
+const sandbox = {DynaExpressions:globalThis.DynaExpressions,DynaGeometry:globalThis.DynaGeometry,document:{querySelector:element,querySelectorAll:s=>s==='.tool'?tools:[]},
   addEventListener(){}, devicePixelRatio:1, prompt:()=>null, console, Math, Date, Blob, URL};
 let source=fs.readFileSync('app.js','utf8');
 source=source.replace('buttons();resize();\n})();', `buttons();resize();
@@ -59,6 +60,14 @@ api.objects.find(o=>o.label==='C').x=100;api.draw();assert.equal(inverse.x,100);
 api.objects=[];tool('point',p(0,0),p(100,0),p(0,100));tool('arc',p(0,0),p(100,0),p(0,100));
 sandbox.prompt=()=> '2,0,0,1,0,0';tool('affine',p(70.71,70.71));const ellipticalArc=api.objects.find(o=>o.type==='ellipsearc');assert.ok(ellipticalArc);
 tool('onshape',p(141.42,70.71));const onArc=api.objects.filter(o=>o.type==='point'&&!o.hidden).at(-1);assert.equal(onArc.dependency.object,ellipticalArc.id);assert.ok(Math.abs(onArc.x-141.42)<0.1);assert.ok(Math.abs(onArc.y-70.71)<0.1);
+// Inverting a line creates a circle that responds to line movement.
+api.objects=[];tool('point',p(0,0),p(100,0),p(200,-100),p(200,100));tool('circle',p(0,0),p(100,0));tool('line',p(200,-100),p(200,100));tool('invert',p(200,30),p(0,100));
+const inverseLine=api.objects.find(o=>o.label==='L1⁻¹');assert.ok(inverseLine);let invCenter=api.objects.find(o=>o.id===inverseLine.a),invEdge=api.objects.find(o=>o.id===inverseLine.b);assert.equal(invCenter.x,25);assert.equal(invEdge.x-invCenter.x,25);
+api.objects[2].x=100;api.objects[3].x=100;api.draw();assert.equal(invCenter.x,50);assert.equal(invEdge.x-invCenter.x,50);
+// Line/ellipse intersections respect finite segment bounds.
+api.objects=[];tool('point',p(0,0),p(100,0));tool('circle',p(0,0),p(100,0));sandbox.prompt=()=> '2,0,0,1,0,0';tool('affine',p(0,100));const ellipseForIntersection=api.objects.find(o=>o.type==='ellipse');
+tool('point',p(-300,0),p(300,0));tool('segment',p(-300,0),p(300,0));const secant=api.objects.find(o=>o.type==='segment');let crossings=api.intersections(ellipseForIntersection,secant);assert.equal(crossings.length,2);assert.ok(Math.abs(crossings[0].x+200)<1e-7);assert.ok(Math.abs(crossings[1].x-200)<1e-7);
+api.objects.find(o=>o.id===secant.b).x=0;api.draw();crossings=api.intersections(ellipseForIntersection,secant);assert.equal(crossings.length,1);
 // A point and tangent remain attached to an affine ellipse.
 api.objects=[];tool('point',p(0,0),p(100,0));tool('circle',p(0,0),p(100,0));sandbox.prompt=()=> '2,0,0,1,0,0';tool('affine',p(0,100));
 tool('onshape',p(200,0));const ellipsePoint=api.objects.filter(o=>o.type==='point'&&!o.hidden).at(-1);assert.equal(ellipsePoint.x,200);
@@ -97,6 +106,15 @@ api.objects[1].y=10;api.objects[2].y=10;api.draw();assert.equal(foot.y,10);
 api.objects=[];tool('point',p(0,0),p(100,0));tool('distance',p(0,0),p(100,0));
 api.objects.push({id:9999,type:'expression',name:'twice',label:'twice',expression:'2*Distance1',x:0,y:0});
 assert.equal(api.expressionValues().twice,200);api.objects[1].x=150;api.draw();assert.equal(api.expressionValues().twice,300);
+// Polar and pole constructions follow the defining circle and line.
+api.objects=[];tool('point',p(0,0),p(100,0),p(200,0));tool('circle',p(0,0),p(100,0));tool('polar',p(200,0),p(0,100));
+const polar=api.objects.find(o=>o.label==='Polar');assert.ok(polar);assert.equal(api.objects.find(o=>o.id===polar.a).x,50);
+api.objects.find(o=>o.label==='C').x=400;api.draw();assert.equal(api.objects.find(o=>o.id===polar.a).x,25);
+tool('pole',p(25,30),p(0,100));const pole=api.objects.filter(o=>o.type==='point'&&!o.hidden).at(-1);assert.ok(Math.abs(pole.x-400)<1e-7);
+// A chord is bounded by both intersections and moves with its line.
+api.objects=[];tool('point',p(0,0),p(100,0),p(-150,50),p(150,50));tool('circle',p(0,0),p(100,0));tool('line',p(-150,50),p(150,50));tool('chord',p(0,100),p(0,50));
+const chord=api.objects.find(o=>o.label==='Chord');assert.ok(chord);let chordEnd=api.objects.find(o=>o.id===chord.a);assert.ok(Math.abs(Math.abs(chordEnd.x)-Math.sqrt(7500))<1e-7);
+api.objects[2].y=60;api.objects[3].y=60;api.draw();assert.ok(Math.abs(Math.abs(chordEnd.x)-80)<1e-7);
 // Opening a saved drawing restores dynamic relationships.
 (async()=>{
   api.objects=[];tool('point',p(0,0),p(100,0));tool('midpoint',p(0,0),p(100,0));
