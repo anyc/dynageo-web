@@ -104,7 +104,7 @@ api.objects.find(o=>o.label==='A').x=20;api.draw();assert.equal(fixedEdge.x,70);
 api.objects=[];tool('point',p(0,0),p(100,0));tool('segment',p(0,0),p(100,0));tool('onshape',p(50,0));
 const constrained=api.objects.filter(o=>o.type==='point').at(-1);assert.equal(constrained.dependency.type,'onshape');
 api.objects[1].x=200;api.draw();assert.equal(constrained.x,100);
-api.setSelected(constrained.id);sandbox.prompt=()=> 'release';element('#pointOptions').click();assert.equal(constrained.dependency,undefined);
+api.setSelected(constrained.id);sandbox.prompt=()=> 'fix';element('#pointOptions').click();assert.ok(!constrained.fixed);assert.match(element('#status').textContent,/Only free points/);sandbox.prompt=()=> 'release';element('#pointOptions').click();assert.equal(constrained.dependency,undefined);
 api.objects[1].x=300;api.draw();assert.equal(constrained.x,100);
 // Intersection disappears when lines stop crossing within a segment.
 api.objects=[];tool('point',p(0,0),p(100,0),p(50,-50),p(50,50));tool('segment',p(0,0),p(100,0));tool('line',p(50,-50),p(50,50));tool('intersection',p(25,0),p(50,25));
@@ -145,6 +145,8 @@ api.objects.find(o=>o.label==='C').x=400;api.draw();assert.equal(api.objects.fin
 tool('pole',p(25,30),p(0,100));const pole=api.objects.filter(o=>o.type==='point'&&!o.hidden).at(-1);assert.ok(Math.abs(pole.x-400)<1e-7);
 // Poles and polars also work for ellipses, including dynamic updates.
 api.objects=[];tool('point',p(0,0),p(100,0));tool('circle',p(0,0),p(100,0));sandbox.prompt=()=> '2,0,0,1,0,0';tool('affine',p(0,100));tool('point',p(400,0));tool('polar',p(400,0),p(141.42,70.71));const ellipsePolar=api.objects.find(o=>o.label==='Polar');assert.ok(ellipsePolar);const ellipsePolarBase=api.objects.find(o=>o.id===ellipsePolar.a);assert.ok(Math.abs(ellipsePolarBase.x-100)<1e-7);tool('pole',p(100,30),p(141.42,70.71));const ellipsePole=api.objects.filter(o=>o.type==='point'&&!o.hidden).at(-1);assert.ok(Math.abs(ellipsePole.x-400)<1e-7);api.objects.find(o=>o.label==='B').x=80;api.draw();assert.ok(Math.abs(ellipsePolarBase.x-64)<1e-7);assert.ok(Math.abs(ellipsePole.x-400)<1e-7);
+// The radical axis follows two circles as their centers move.
+api.objects=[];tool('point',p(0,0),p(0,100),p(100,0),p(200,0));tool('circle',p(0,0),p(0,100));tool('circle',p(100,0),p(200,0));tool('radical',p(-100,0),p(200,0));const radical=api.objects.find(o=>o.label==='Radical axis');assert.ok(radical);const radicalBase=api.objects.find(o=>o.id===radical.a);assert.equal(radicalBase.x,50);api.objects[2].x=120;api.objects[3].x=220;api.draw();assert.equal(radicalBase.x,60);const radicalSnapshot=JSON.stringify({format:'DynaGeoWeb',version:1,name:'Radical axis',objects:api.objects});
 // A chord is bounded by both intersections and moves with its line.
 api.objects=[];tool('point',p(0,0),p(100,0),p(-150,50),p(150,50));tool('circle',p(0,0),p(100,0));tool('line',p(-150,50),p(150,50));tool('chord',p(0,100),p(0,50));
 const chord=api.objects.find(o=>o.label==='Chord');assert.ok(chord);let chordEnd=api.objects.find(o=>o.id===chord.a);assert.ok(Math.abs(Math.abs(chordEnd.x)-Math.sqrt(7500))<1e-7);
@@ -178,6 +180,7 @@ api.objects=[];tool('point',p(0,0));api.setSelected(api.objects[0].id);sandbox.p
 sandbox.prompt=()=> 'Label';tool('text',p(20,20));assert.ok(api.objects.some(o=>o.type==='text'&&o.text==='Label'));tool('image',p(30,30));element('#imageFile').onchange({target:{files:[{}],value:'image.png'}});assert.ok(api.objects.some(o=>o.type==='image'&&o.data.startsWith('data:image/')));
 // Opening a saved drawing restores dynamic relationships.
 (async()=>{
+  api.objects=[];await element('#file').onchange({target:{files:[{text:async()=>radicalSnapshot}],value:'radical.json'}});assert.ok(api.objects.some(o=>o.label==='Radical axis'));
   api.objects=[];await element('#file').onchange({target:{files:[{text:async()=>inversePolygonSnapshot}],value:'polygon.json'}});assert.equal(api.objects.filter(o=>o.inverseDomain).length,3);
   api.objects=[{id:101,type:'point',label:'A',x:0,y:0},{id:102,type:'point',label:'B',x:2,y:0},{id:103,type:'point',label:'C',x:0,y:1},{id:104,type:'ellipse',label:'e',a:101,b:102,c:103},{id:105,type:'point',label:'D',x:1,y:0},{id:106,type:'circle',label:'c',a:101,b:105},{id:107,type:'inverseCurve',label:'inverse',inverseDomain:{source:104,circle:106}},{id:108,type:'mappedCurve',label:'shifted',mappedDomain:{source:107,spec:{kind:'translate',from:101,to:105}}}];const composedSaved=JSON.stringify({format:'DynaGeoWeb',version:1,name:'Curves',objects:api.objects});api.objects=[];await element('#file').onchange({target:{files:[{text:async()=>composedSaved}],value:'curves.json'}});assert.equal(api.objects.length,8);assert.equal(api.intersections(api.objects[6],api.objects[7]).length,3);
   api.objects=[];tool('point',p(0,0),p(100,0));tool('midpoint',p(0,0),p(100,0));
