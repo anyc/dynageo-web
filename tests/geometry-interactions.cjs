@@ -20,7 +20,8 @@ assert.ok((markup.match(/<optgroup /g)||[]).length>=5);
 const tools = toolNames.map(name => {const el=element(`tool:${name}`);el.dataset.tool=name;return el});
 require('../expressions.js');
 require('../geometry.js');
-const sandbox = {DynaExpressions:globalThis.DynaExpressions,DynaGeometry:globalThis.DynaGeometry,document:{querySelector:element,querySelectorAll:s=>s==='.tool'?tools:[]},
+require('../rational.js');
+const sandbox = {DynaExpressions:globalThis.DynaExpressions,DynaGeometry:globalThis.DynaGeometry,DynaRational:globalThis.DynaRational,document:{querySelector:element,querySelectorAll:s=>s==='.tool'?tools:[]},
   addEventListener(){}, devicePixelRatio:1, prompt:()=>null, console, Math, Date, Blob, URL};
 let source=fs.readFileSync('app.js','utf8');
 source=source.replace('buttons();resize();\n})();', `buttons();resize();
@@ -28,7 +29,7 @@ source=source.replace('buttons();resize();\n})();', `buttons();resize();
 })();`);
 vm.runInNewContext(source,sandbox);
 const api=sandbox.api;
-api.setTool('midpoint');assert.equal(element('#toolPicker').value,'midpoint');assert.match(element('#hint').textContent,/midpoint/);
+element('#toolPicker').onchange({target:{value:'midpoint'}});assert.equal(element('#toolPicker').value,'midpoint');assert.match(element('#hint').textContent,/midpoint/);
 function tool(name, ...points){api.setTool(name);for(const p of points) api.construct(p)}
 const p=(x,y)=>({x,y});
 tool('point',p(0,0),p(100,0),p(0,100));

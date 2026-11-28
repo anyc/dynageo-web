@@ -6,7 +6,7 @@ A polygon is closed by selecting its first vertex again. A regular polygon uses 
 
 Distances, angles, and areas are available to expressions using their names without spaces, such as `Distance1`, `Length1`, `Angle1`, and `Area1`. Expressions support arithmetic, parentheses, `pi`, `e`, and the functions `sin`, `cos`, `tan`, `sqrt`, `abs`, `log`, and `exp`. Angles are measured in degrees; trigonometric functions take radians. Number and expression values can also be referenced by name.
 
-Save downloads a JSON drawing, including its dependencies and images; Open reads this format. The original Delphi `.geo` and `.geox` formats are not yet supported. Some pairs of composite transformed curves cannot yet be intersected; the app reports when a pair is unsupported. Inverted and repeatedly mapped curves are drawn using sampled points. Browser verification and additional numerical edge cases are still in progress.
+Save downloads a JSON drawing, including its dependencies and images; Open reads this format. The original Delphi `.geo` and `.geox` formats are not yet supported. Intersections support up to four circle inversions across the two construction histories; the app reports when that limit is exceeded. Inverted and repeatedly mapped curves are drawn using sampled points. Browser verification and additional numerical edge cases are still in progress.
 
 Run the interaction and expression checks with:
 
@@ -14,4 +14,5 @@ Run the interaction and expression checks with:
 node tests/geometry-interactions.cjs
 node tests/expressions.cjs
 node tests/conics.cjs
+node tests/rational.cjs
 ```
