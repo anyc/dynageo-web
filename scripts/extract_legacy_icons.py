@@ -38,12 +38,18 @@ TOOLS = {
     'image': 'SB_Image', 'number': 'SB_NumberObj', 'expression': 'SB_TermObj',
 }
 
-def transparent_background(image):
-    """Remove only connected background pixels, preserving enclosed gray."""
+def transparent_background(image, preserve_interior=False):
+    """Remove the button background; preserve the eraser and hand interiors."""
     image = image.convert('RGBA')
     pixels = image.load()
     width, height = image.size
     color = pixels[0, height - 1][:3]
+    if not preserve_interior:
+        for y in range(height):
+            for x in range(width):
+                if pixels[x, y][:3] == color:
+                    pixels[x, y] = (*color, 0)
+        return image
     queue = deque([(0, 0), (0, height - 1), (width - 1, 0), (width - 1, height - 1)])
     seen = set()
     while queue:
@@ -71,14 +77,14 @@ def form_glyph(data, component):
     if image.size != (64, 32):
         raise ValueError(f'Unexpected glyph size for {component}: {image.size}')
     # Delphi speed buttons store normal and pressed states side by side.
-    return transparent_background(image.crop((0, 0, 32, 32)))
+    return transparent_background(image.crop((0, 0, 32, 32)), component == 'SB_EraseObj')
 
 def main():
     OUTPUT.mkdir(parents=True, exist_ok=True)
     data = (SOURCE / 'MainWin.dfm').read_bytes()
     for tool, component in TOOLS.items():
         form_glyph(data, component).save(OUTPUT / f'{tool}.png', optimize=True)
-    hand = transparent_background(Image.open(SOURCE / 'Viewer/BMP/HAND.BMP'))
+    hand = transparent_background(Image.open(SOURCE / 'Viewer/BMP/HAND.BMP'), preserve_interior=True)
     hand.thumbnail((29, 31), Image.Resampling.LANCZOS)
     select = Image.new('RGBA', (32, 32))
     select.alpha_composite(hand, ((32 - hand.width) // 2, (32 - hand.height) // 2))
