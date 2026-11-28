@@ -143,6 +143,8 @@ api.objects=[];tool('point',p(0,0),p(100,0),p(200,0));tool('circle',p(0,0),p(100
 const polar=api.objects.find(o=>o.label==='Polar');assert.ok(polar);assert.equal(api.objects.find(o=>o.id===polar.a).x,50);
 api.objects.find(o=>o.label==='C').x=400;api.draw();assert.equal(api.objects.find(o=>o.id===polar.a).x,25);
 tool('pole',p(25,30),p(0,100));const pole=api.objects.filter(o=>o.type==='point'&&!o.hidden).at(-1);assert.ok(Math.abs(pole.x-400)<1e-7);
+// Poles and polars also work for ellipses, including dynamic updates.
+api.objects=[];tool('point',p(0,0),p(100,0));tool('circle',p(0,0),p(100,0));sandbox.prompt=()=> '2,0,0,1,0,0';tool('affine',p(0,100));tool('point',p(400,0));tool('polar',p(400,0),p(141.42,70.71));const ellipsePolar=api.objects.find(o=>o.label==='Polar');assert.ok(ellipsePolar);const ellipsePolarBase=api.objects.find(o=>o.id===ellipsePolar.a);assert.ok(Math.abs(ellipsePolarBase.x-100)<1e-7);tool('pole',p(100,30),p(141.42,70.71));const ellipsePole=api.objects.filter(o=>o.type==='point'&&!o.hidden).at(-1);assert.ok(Math.abs(ellipsePole.x-400)<1e-7);api.objects.find(o=>o.label==='B').x=80;api.draw();assert.ok(Math.abs(ellipsePolarBase.x-64)<1e-7);assert.ok(Math.abs(ellipsePole.x-400)<1e-7);
 // A chord is bounded by both intersections and moves with its line.
 api.objects=[];tool('point',p(0,0),p(100,0),p(-150,50),p(150,50));tool('circle',p(0,0),p(100,0));tool('line',p(-150,50),p(150,50));tool('chord',p(0,100),p(0,50));
 const chord=api.objects.find(o=>o.label==='Chord');assert.ok(chord);let chordEnd=api.objects.find(o=>o.id===chord.a);assert.ok(Math.abs(Math.abs(chordEnd.x)-Math.sqrt(7500))<1e-7);
