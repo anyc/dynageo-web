@@ -19,7 +19,7 @@ const sandbox = {document:{querySelector:element,querySelectorAll:s=>s==='.tool'
   addEventListener(){}, devicePixelRatio:1, prompt:()=>null, console, Math, Date, Blob, URL};
 let source=fs.readFileSync('app.js','utf8');
 source=source.replace('buttons();resize();\n})();', `buttons();resize();
-  globalThis.api={setTool(t){tool=t;pending=[]},construct,draw,get objects(){return objects},set objects(v){objects=v},intersections,nearest};
+  globalThis.api={setTool(t){tool=t;pending=[]},construct,draw,setSelected(id){selected=id},get objects(){return objects},set objects(v){objects=v},intersections,nearest};
 })();`);
 vm.runInNewContext(source,sandbox);
 const api=sandbox.api;
@@ -58,4 +58,15 @@ api.objects.find(o=>o.label==='C').x=100;api.draw();assert.equal(inverse.x,100);
 api.objects=[];tool('point',p(0,0));sandbox.prompt=()=> '50';tool('circlefixed',p(0,0));
 const fixed=api.objects.find(o=>o.type==='circle');let fixedEdge=api.objects.find(o=>o.id===fixed.b);assert.equal(fixedEdge.x,50);
 api.objects.find(o=>o.label==='A').x=20;api.draw();assert.equal(fixedEdge.x,70);
+// Constrained points track a moving segment and can be released through point settings.
+api.objects=[];tool('point',p(0,0),p(100,0));tool('segment',p(0,0),p(100,0));tool('onshape',p(50,0));
+const constrained=api.objects.filter(o=>o.type==='point').at(-1);assert.equal(constrained.dependency.type,'onshape');
+api.objects[1].x=200;api.draw();assert.equal(constrained.x,100);
+api.setSelected(constrained.id);sandbox.prompt=()=> 'release';element('#pointOptions').click();assert.equal(constrained.dependency,undefined);
+api.objects[1].x=300;api.draw();assert.equal(constrained.x,100);
+// Intersection disappears when lines stop crossing within a segment.
+api.objects=[];tool('point',p(0,0),p(100,0),p(50,-50),p(50,50));tool('segment',p(0,0),p(100,0));tool('line',p(50,-50),p(50,50));tool('intersection',p(25,0),p(50,25));
+const intersection=api.objects.filter(o=>o.type==='point').at(-1);assert.equal(intersection.x,50);assert.ok(!intersection.invalid);
+api.objects[2].x=150;api.objects[3].x=150;api.draw();assert.equal(intersection.invalid,true);
+api.objects[2].x=40;api.objects[3].x=40;api.draw();assert.ok(!intersection.invalid);assert.equal(intersection.x,40);
 console.log('Dynamic constructions and transformations: OK');
