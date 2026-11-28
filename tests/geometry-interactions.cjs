@@ -29,7 +29,7 @@ const sandbox = {DynaExpressions:globalThis.DynaExpressions,DynaGeometry:globalT
   addEventListener(type,callback){listeners[type]=callback}, devicePixelRatio:1, prompt:()=>null, console, Math, Date, Blob, URL, Image:class{constructor(){this.complete=true;this.naturalWidth=10}}, FileReader:class{readAsDataURL(){this.result='data:image/png;base64,AA==';this.onload()}}};
 let source=fs.readFileSync('app.js','utf8');
 source=source.replace('buttons();resize();\n})();', `buttons();resize();
-  globalThis.api={setTool,construct,draw,setSelected(id){selected=id},expressionValues,hoverTarget,visibleLine,overlapStatus,get objects(){return objects},set objects(v){objects=v},intersections,nearest};
+  globalThis.api={setTool,construct,draw,setSelected(id){selected=id},expressionValues,hoverTarget,visibleLine,overlapStatus,previewIntersections,get objects(){return objects},set objects(v){objects=v},intersections,nearest};
 })();`);
 vm.runInNewContext(source,sandbox);
 const api=sandbox.api;
@@ -76,7 +76,7 @@ const inverseLine=api.objects.find(o=>o.label==='L1⁻¹');assert.ok(inverseLine
 api.objects[2].x=100;api.objects[3].x=100;api.draw();assert.equal(invCenter.x,50);assert.equal(invEdge.x-invCenter.x,50);
 // Line/ellipse intersections respect finite segment bounds.
 api.objects=[];tool('point',p(0,0),p(100,0));tool('circle',p(0,0),p(100,0));sandbox.prompt=()=> '2,0,0,1,0,0';tool('affine',p(0,100));const ellipseForIntersection=api.objects.find(o=>o.type==='ellipse');
-tool('point',p(-300,0),p(300,0));tool('segment',p(-300,0),p(300,0));const secant=api.objects.find(o=>o.type==='segment');let crossings=api.intersections(ellipseForIntersection,secant);assert.equal(crossings.length,2);assert.ok(Math.abs(crossings[0].x+200)<1e-7);assert.ok(Math.abs(crossings[1].x-200)<1e-7);
+tool('point',p(-300,0),p(300,0));tool('segment',p(-300,0),p(300,0));const secant=api.objects.find(o=>o.type==='segment');let crossings=api.intersections(ellipseForIntersection,secant);assert.equal(crossings.length,2);assert.ok(Math.abs(crossings[0].x+200)<1e-7);assert.ok(Math.abs(crossings[1].x-200)<1e-7);const preview=api.previewIntersections(ellipseForIntersection,secant);assert.equal(api.previewIntersections(ellipseForIntersection,secant),preview);api.setTool('point');api.construct(p(350,200));assert.notEqual(api.previewIntersections(ellipseForIntersection,secant),preview);
 api.objects.find(o=>o.id===secant.b).x=0;api.draw();crossings=api.intersections(ellipseForIntersection,secant);assert.equal(crossings.length,1);
 // An inverted segment keeps its finite domain when intersected.
 api.objects=[];tool('point',p(0,0),p(100,0),p(200,-100),p(200,100),p(-300,0),p(300,0));tool('circle',p(0,0),p(100,0));tool('segment',p(200,-100),p(200,100));tool('line',p(-300,0),p(300,0));tool('invert',p(200,30),p(0,100));
