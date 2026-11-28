@@ -13,7 +13,10 @@ function element(selector) {
   });
   return elements.get(selector);
 }
-const toolNames = [...fs.readFileSync('index.html','utf8').matchAll(/data-tool="([^"]+)"/g)].map(m=>m[1]);
+const markup=fs.readFileSync('index.html','utf8');
+const toolNames = [...markup.matchAll(/<option value="([^"]+)"/g)].map(m=>m[1]);
+assert.equal(new Set(toolNames).size,toolNames.length);
+assert.ok((markup.match(/<optgroup /g)||[]).length>=5);
 const tools = toolNames.map(name => {const el=element(`tool:${name}`);el.dataset.tool=name;return el});
 require('../expressions.js');
 require('../geometry.js');
@@ -21,10 +24,11 @@ const sandbox = {DynaExpressions:globalThis.DynaExpressions,DynaGeometry:globalT
   addEventListener(){}, devicePixelRatio:1, prompt:()=>null, console, Math, Date, Blob, URL};
 let source=fs.readFileSync('app.js','utf8');
 source=source.replace('buttons();resize();\n})();', `buttons();resize();
-  globalThis.api={setTool(t){tool=t;pending=[]},construct,draw,setSelected(id){selected=id},expressionValues,get objects(){return objects},set objects(v){objects=v},intersections,nearest};
+  globalThis.api={setTool,construct,draw,setSelected(id){selected=id},expressionValues,get objects(){return objects},set objects(v){objects=v},intersections,nearest};
 })();`);
 vm.runInNewContext(source,sandbox);
 const api=sandbox.api;
+api.setTool('midpoint');assert.equal(element('#toolPicker').value,'midpoint');assert.match(element('#hint').textContent,/midpoint/);
 function tool(name, ...points){api.setTool(name);for(const p of points) api.construct(p)}
 const p=(x,y)=>({x,y});
 tool('point',p(0,0),p(100,0),p(0,100));
@@ -131,6 +135,10 @@ api.objects=[];tool('point',p(0,0),p(100,0),p(0,100));tool('polygon',p(0,0),p(10
 api.objects=[];tool('point',p(0,0),p(100,0));tool('circle',p(0,0),p(100,0));tool('area',p(0,100));assert.ok(Math.abs(api.expressionValues().Area1-Math.PI*10000)<1e-7);
 api.objects[1].x=50;api.draw();assert.ok(Math.abs(api.expressionValues().Area1-Math.PI*2500)<1e-7);
 tool('segment',p(0,0),p(50,0));tool('length',p(25,0));assert.equal(api.expressionValues().Distance1,50);
+// Coordinate entry and numeric annotations retain their values.
+api.objects=[];let replies=['12.5','-4'];sandbox.prompt=()=>replies.shift();tool('coordinates',p(0,0));assert.equal(api.objects[0].x,12.5);assert.equal(api.objects[0].y,-4);
+replies=['n1','3'];sandbox.prompt=()=>replies.shift();tool('number',p(30,30));replies=['twice','n1*2'];tool('expression',p(40,40));assert.equal(api.expressionValues().twice,6);
+sandbox.prompt=()=> 'Updated comment';tool('comment',p(50,50));assert.ok(api.objects.some(o=>o.type==='comment'&&o.text==='Updated comment'));
 // Opening a saved drawing restores dynamic relationships.
 (async()=>{
   api.objects=[];tool('point',p(0,0),p(100,0));tool('midpoint',p(0,0),p(100,0));

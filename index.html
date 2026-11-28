@@ -10,50 +10,67 @@
   <header class="topbar">
     <div class="brand"><span class="brand-mark">△</span><span>DynaGeo <small>WEB</small></span></div>
     <nav class="tools" aria-label="Construction tools">
-      <button class="tool active" data-tool="select" title="Select and move (V)"><b>↖</b><span>Select</span></button>
-      <button class="tool" data-tool="point" title="Free point (P)"><b>•</b><span>Point</span></button>
-      <button class="tool" data-tool="bind" title="Bind an existing point to a line, ray, segment or circle"><b>⛓</b><span>Bind point</span></button>
-      <button class="tool" data-tool="onshape" title="Point constrained to a line, ray, segment or circle"><b>⊙</b><span>Point on object</span></button>
-      <button class="tool" data-tool="line" title="Line through two points (L)"><b>╱</b><span>Line</span></button>
-      <button class="tool" data-tool="ray" title="Ray through two points"><b>↗</b><span>Ray</span></button>
-      <button class="tool" data-tool="segment" title="Segment between two points (S)"><b>／</b><span>Segment</span></button>
-      <button class="tool" data-tool="arc" title="Arc from center, start and end direction"><b>⌒</b><span>Arc</span></button>
-      <button class="tool" data-tool="vector" title="Vector from two points"><b>→</b><span>Vector</span></button>
-      <button class="tool" data-tool="fixedsegment" title="Segment with specified length"><b>↦</b><span>Fixed length</span></button>
-      <button class="tool" data-tool="triangle" title="Triangle through three points"><b>△</b><span>Triangle</span></button>
-      <button class="tool" data-tool="circle3" title="Circle through three points"><b>◌</b><span>Circle through 3</span></button>
-      <button class="tool" data-tool="regular" title="Regular polygon from two vertices"><b>⬡</b><span>Regular polygon</span></button>
-      <button class="tool" data-tool="circlefixed" title="Circle with specified radius"><b>◉</b><span>Fixed radius</span></button>
-      <button class="tool" data-tool="anglebisector" title="Angle bisector through three points"><b>∠</b><span>Angle bisector</span></button>
-      <button class="tool" data-tool="bisector" title="Perpendicular bisector of two points"><b>⟂</b><span>Bisector</span></button>
-      <button class="tool" data-tool="circle" title="Circle by center and point (C)"><b>◯</b><span>Circle</span></button>
-      <button class="tool" data-tool="intersection" title="Intersection (I)"><b>×</b><span>Intersect</span></button>
-      <button class="tool" data-tool="tangent" title="Tangent to a circle at a point"><b>⊢</b><span>Tangent</span></button>
-      <button class="tool" data-tool="normal" title="Normal to a circle at a point"><b>⊥</b><span>Normal</span></button>
-      <button class="tool" data-tool="chord" title="Chord cut by a line and circle"><b>◒</b><span>Chord</span></button>
-      <button class="tool" data-tool="polar" title="Polar line of a point with respect to a circle"><b>ℓ</b><span>Polar</span></button>
-      <button class="tool" data-tool="pole" title="Pole of a line with respect to a circle"><b>⊙</b><span>Pole</span></button>
-      <button class="tool" data-tool="parallel" title="Parallel line through a point"><b>∥</b><span>Parallel</span></button>
-      <button class="tool" data-tool="foot" title="Perpendicular segment to a line"><b>⊥</b><span>Perpendicular segment</span></button>
-      <button class="tool" data-tool="perpendicular" title="Perpendicular line through a point"><b>⊥</b><span>Perpendicular</span></button>
-      <button class="tool" data-tool="affine" title="Apply an affine map"><b>▱</b><span>Affine</span></button>
-      <button class="tool" data-tool="repeatmap" title="Repeat the last transformation"><b>↻</b><span>Repeat map</span></button>
-      <button class="tool" data-tool="translate" title="Translate an object by two points"><b>⇢</b><span>Translate</span></button>
-      <button class="tool" data-tool="invert" title="Invert an object in a circle"><b>⊚</b><span>Circle inversion</span></button>
-      <button class="tool" data-tool="reflectpoint" title="Reflect an object through a point"><b>⦿</b><span>Point reflection</span></button>
-      <button class="tool" data-tool="rotate" title="Rotate an object around a center"><b>⟳</b><span>Rotate</span></button>
-      <button class="tool" data-tool="dilate" title="Dilate an object from a center"><b>⇱</b><span>Dilate</span></button>
-      <button class="tool" data-tool="reflect" title="Reflect an object in a line"><b>⇄</b><span>Reflect</span></button>
-      <button class="tool" data-tool="polygon" title="Polygon: select vertices then click first point"><b>⬠</b><span>Polygon</span></button>
-      <button class="tool" data-tool="area" title="Measure the area of a polygon, circle, or ellipse"><b>▧</b><span>Area</span></button>
-      <button class="tool" data-tool="image" title="Place an image"><b>▧</b><span>Image</span></button>
-      <button class="tool" data-tool="number" title="Place a numeric value"><b>#</b><span>Number</span></button>
-      <button class="tool" data-tool="expression" title="Place an expression"><b>ƒ</b><span>Expression</span></button>
-      <button class="tool" data-tool="text" title="Add a text annotation"><b>T</b><span>Text</span></button>
-      <button class="tool" data-tool="angle" title="Measure angle using three points"><b>∠</b><span>Angle</span></button>
-      <button class="tool" data-tool="length" title="Measure a segment or vector"><b>↔</b><span>Length</span></button>
-      <button class="tool" data-tool="distance" title="Measure distance"><b>↔</b><span>Distance</span></button>
-      <button class="tool" data-tool="midpoint" title="Midpoint of two points (M)"><b>◇</b><span>Midpoint</span></button>
+      <label for="toolPicker">Tool</label>
+      <select id="toolPicker" aria-label="Choose a construction tool">
+        <optgroup label="Select and points">
+          <option value="select" title="Select and move (V)">Select</option>
+          <option value="point" title="Free point (P)">Point</option>
+          <option value="coordinates" title="Create a point from coordinates">Coordinates</option>
+          <option value="onshape" title="Point constrained to a line, ray, segment or circle">Point on object</option>
+          <option value="bind" title="Bind an existing point to a line, ray, segment or circle">Bind point</option>
+          <option value="intersection" title="Intersection (I)">Intersect</option>
+          <option value="midpoint" title="Midpoint of two points (M)">Midpoint</option>
+        </optgroup>
+        <optgroup label="Lines and shapes">
+          <option value="segment" title="Segment between two points (S)">Segment</option>
+          <option value="fixedsegment" title="Segment with specified length">Fixed length</option>
+          <option value="line" title="Line through two points (L)">Line</option>
+          <option value="ray" title="Ray through two points">Ray</option>
+          <option value="vector" title="Vector from two points">Vector</option>
+          <option value="circle" title="Circle by center and point (C)">Circle</option>
+          <option value="circlefixed" title="Circle with specified radius">Fixed radius</option>
+          <option value="circle3" title="Circle through three points">Circle through 3</option>
+          <option value="arc" title="Arc from center, start and end direction">Arc</option>
+          <option value="triangle" title="Triangle through three points">Triangle</option>
+          <option value="polygon" title="Polygon: select vertices then click first point">Polygon</option>
+          <option value="regular" title="Regular polygon from two vertices">Regular polygon</option>
+        </optgroup>
+        <optgroup label="Derived constructions">
+          <option value="parallel" title="Parallel line through a point">Parallel</option>
+          <option value="perpendicular" title="Perpendicular line through a point">Perpendicular</option>
+          <option value="foot" title="Perpendicular segment to a line">Perpendicular segment</option>
+          <option value="bisector" title="Perpendicular bisector of two points">Bisector</option>
+          <option value="anglebisector" title="Angle bisector through three points">Angle bisector</option>
+          <option value="tangent" title="Tangent to a circle at a point">Tangent</option>
+          <option value="normal" title="Normal to a circle at a point">Normal</option>
+          <option value="chord" title="Chord cut by a line and circle">Chord</option>
+          <option value="polar" title="Polar line of a point with respect to a circle">Polar</option>
+          <option value="pole" title="Pole of a line with respect to a circle">Pole</option>
+        </optgroup>
+        <optgroup label="Transformations">
+          <option value="translate" title="Translate an object by two points">Translate</option>
+          <option value="rotate" title="Rotate an object around a center">Rotate</option>
+          <option value="dilate" title="Dilate an object from a center">Dilate</option>
+          <option value="reflect" title="Reflect an object in a line">Reflect</option>
+          <option value="reflectpoint" title="Reflect an object through a point">Point reflection</option>
+          <option value="invert" title="Invert an object in a circle">Circle inversion</option>
+          <option value="affine" title="Apply an affine map">Affine</option>
+          <option value="repeatmap" title="Repeat the last transformation">Repeat map</option>
+        </optgroup>
+        <optgroup label="Measurements">
+          <option value="distance" title="Measure distance">Distance</option>
+          <option value="length" title="Measure a segment or vector">Length</option>
+          <option value="angle" title="Measure angle using three points">Angle</option>
+          <option value="area" title="Measure the area of a polygon, circle, or ellipse">Area</option>
+        </optgroup>
+        <optgroup label="Annotations and values">
+          <option value="text" title="Add a text annotation">Text</option>
+          <option value="comment" title="Place a comment">Comment</option>
+          <option value="image" title="Place an image">Image</option>
+          <option value="number" title="Place a numeric value">Number</option>
+          <option value="expression" title="Place an expression">Expression</option>
+        </optgroup>
+      </select>
     </nav>
     <div class="actions"><button id="undo" title="Undo">↶</button><button id="redo" title="Redo">↷</button><i></i><button id="editObject" title="Edit selected annotation or value">Edit</button><button id="pointOptions" title="Edit selected point">Point settings</button><button id="gridSnap" title="Toggle grid snapping">Snap: off</button><button id="new">New</button><button id="open">Open</button><button id="save" class="primary">Save</button><input id="imageFile" type="file" accept="image/*" hidden><input id="file" type="file" accept=".json,application/json" hidden></div>
   </header>
