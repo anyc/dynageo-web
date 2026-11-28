@@ -4,9 +4,9 @@ Open `index.html` in a modern browser. No build step is required. Use the groupe
 
 A polygon is closed by selecting its first vertex again. A regular polygon uses its first two vertices and a side count. Circle intersections are selected by choosing each object near the intended crossing. Objects such as midpoints, intersections, constrained points, and transformed figures follow their defining objects. Select an annotation or numeric value and use **Edit** to change it. Select a point and use **Point settings** to change coordinates, fix or unfix it, or release it from a parent object. **Snap** applies to free points.
 
-Distances, angles, and areas are available to expressions using their names without spaces, such as `Distance1`, `Angle1`, and `Area1`. Expressions support arithmetic, parentheses, `pi`, `e`, and the functions `sin`, `cos`, `tan`, `sqrt`, `abs`, `log`, and `exp`. Angles are measured in degrees; trigonometric functions take radians. Number and expression values can also be referenced by name.
+Distances, angles, and areas are available to expressions using their names without spaces, such as `Distance1`, `Length1`, `Angle1`, and `Area1`. Expressions support arithmetic, parentheses, `pi`, `e`, and the functions `sin`, `cos`, `tan`, `sqrt`, `abs`, `log`, and `exp`. Angles are measured in degrees; trigonometric functions take radians. Number and expression values can also be referenced by name.
 
-Save downloads a JSON drawing, including its dependencies and images; Open reads this format. The original Delphi `.geo` and `.geox` formats are not yet supported. Several advanced constructions and some transformations are still being ported.
+Save downloads a JSON drawing, including its dependencies and images; Open reads this format. The original Delphi `.geo` and `.geox` formats are not yet supported. Some pairs of composite transformed curves cannot yet be intersected; the app reports when a pair is unsupported. Inverted and repeatedly mapped curves are drawn using sampled points. Browser verification and additional numerical edge cases are still in progress.
 
 Run the interaction and expression checks with:
 
