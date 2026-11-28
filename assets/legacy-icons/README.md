@@ -8,3 +8,8 @@ text is included in this directory. Most icons are the normal-state halves of
 resized. Where this web app has no exact original command, a related original
 icon is reused. See `scripts/extract_legacy_icons.py` for the complete mapping
 and reproducible extraction steps.
+
+The app uses color-separated SVG paths generated from these extracted bitmaps
+with `python3 scripts/vectorize_legacy_icons.py`. This step requires Pillow and
+Potrace. The generated SVGs are in `assets/legacy-icons-svg/` and are subject to
+the same original project license.

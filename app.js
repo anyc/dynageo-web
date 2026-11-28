@@ -4218,7 +4218,7 @@
       ?.dataset.label || value;
   }
   function toolIcon(value) {
-    return `assets/legacy-icons/${value}.png`;
+    return `assets/legacy-icons-svg/${value}.svg`;
   }
   function loadFavorites() {
     try {
