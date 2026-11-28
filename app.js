@@ -755,6 +755,11 @@
       escapeText(o.type)
     }</strong>${details}`;
   }
+  function snapPoint(p) {
+    return snap
+      ? { x: Math.round(p.x / 40) * 40, y: Math.round(p.y / 40) * 40 }
+      : p;
+  }
   function addPoint(p, dependency = null) {
     const n = objects.filter((o) => o.type === "point" && !o.hidden).length;
     objects.push({
@@ -3271,10 +3276,10 @@
       return;
     }
     if (tool === "arc") {
-      let point = nearest(p);
+      let point = nearest(p) || (snap && nearest(snapPoint(p)));
       if (!point) {
         saveHistory();
-        addPoint(p);
+        addPoint(snapPoint(p));
         point = objects[objects.length - 1];
       }
       if (pending.some((o) => o.id === point.id)) {
@@ -3305,10 +3310,10 @@
       return;
     }
     if (["regular", "circlefixed", "anglebisector"].includes(tool)) {
-      let point = nearest(p);
+      let point = nearest(p) || (snap && nearest(snapPoint(p)));
       if (!point) {
         saveHistory();
-        addPoint(p);
+        addPoint(snapPoint(p));
         point = objects[objects.length - 1];
       }
       if (pending.some((o) => o.id === point.id)) {
@@ -3443,10 +3448,10 @@
       return;
     }
     if (["triangle", "circle3", "bisector", "fixedsegment"].includes(tool)) {
-      let pt = nearest(p);
+      let pt = nearest(p) || (snap && nearest(snapPoint(p)));
       if (!pt) {
         saveHistory();
-        addPoint(p);
+        addPoint(snapPoint(p));
         pt = objects[objects.length - 1];
       }
       if (pending.some((o) => o.id === pt.id)) {
@@ -3658,7 +3663,7 @@
       return;
     }
     if (tool === "polygon") {
-      let pt = nearest(p);
+      let pt = nearest(p) || (snap && nearest(snapPoint(p)));
       if (pt && pending.length >= 3 && pt.id === pending[0].id) {
         saveHistory();
         objects.push({
@@ -3679,7 +3684,7 @@
       }
       if (!pt) {
         saveHistory();
-        addPoint(p);
+        addPoint(snapPoint(p));
         pt = objects[objects.length - 1];
       }
       pending.push(pt);
@@ -3824,11 +3829,7 @@
     }
     if (tool === "point") {
       saveHistory();
-      addPoint(
-        snap
-          ? { x: Math.round(p.x / 40) * 40, y: Math.round(p.y / 40) * 40 }
-          : p,
-      );
+      addPoint(snapPoint(p));
       return;
     }
     if (tool === "intersection") {
@@ -3915,10 +3916,10 @@
       );
       return;
     }
-    let pt = nearest(p);
+    let pt = nearest(p) || (snap && nearest(snapPoint(p)));
     if (!pt) {
       saveHistory();
-      addPoint(p);
+      addPoint(snapPoint(p));
       pt = objects[objects.length - 1];
     }
     pending.push(pt);
@@ -4802,70 +4803,73 @@
   $("#gridSnap").onclick = () => {
     snap = !snap;
     $("#gridSnap").textContent = "Snap: " + (snap ? "on" : "off");
+    $("#gridSnap").setAttribute("aria-pressed", String(snap));
     setStatus("Grid snapping " + (snap ? "on" : "off"));
     draw();
   };
+  let pointSettingsId = null;
+  function showPointSettings(o) {
+    pointSettingsId = o.id;
+    $("#pointDescription").textContent = "Point " + o.label;
+    $("#pointX").value = String(o.x);
+    $("#pointY").value = String(displayY(o.y));
+    $("#pointFixed").checked = !!o.fixed;
+    const dependent = !!o.dependency;
+    $("#pointX").disabled = dependent;
+    $("#pointY").disabled = dependent;
+    $("#pointFixed").disabled = dependent;
+    $("#pointRelease").hidden = o.dependency?.type !== "onshape";
+    $("#pointConstraint").textContent = o.dependency?.type === "onshape"
+      ? "This point follows an object. Release it to edit its coordinates."
+      : dependent
+      ? "This point is determined by its construction and cannot be edited directly."
+      : "A fixed point cannot be dragged.";
+  }
   $("#pointOptions").onclick = () => {
-    const o = objects.find((x) => x.id === selected);
-    if (!o || o.type !== "point" || o.hidden) {
+    const o = objects.find((x) =>
+      x.id === selected && x.type === "point" && !x.hidden
+    );
+    if (!o) {
       setStatus("Select a point first");
       return;
     }
-    const action = prompt(
-      "Point action: coordinates, fix, unfix, or release",
-      o.dependency?.type === "onshape" ? "release" : "coordinates",
-    );
-    if (action === null) return;
-    switch (action.trim().toLowerCase()) {
-      case "fix":
-        if (o.dependency) {
-          setStatus(
-            "Only free points can be fixed; release a bound point first",
-          );
-          return;
-        }
-        saveHistory();
-        o.fixed = true;
-        break;
-      case "unfix":
-        saveHistory();
-        o.fixed = false;
-        break;
-      case "release":
-        if (o.dependency?.type !== "onshape") {
-          setStatus("Point is not bound to an object");
-          return;
-        }
-        saveHistory();
-        delete o.dependency;
-        break;
-      case "coordinates": {
-        if (o.dependency) {
-          setStatus("Release the point before editing coordinates");
-          return;
-        }
-        const x = prompt("X coordinate", String(o.x));
-        if (x === null) return;
-        const y = prompt("Y coordinate", String(displayY(o.y)));
-        if (y === null) return;
-        if (
-          !x.trim() || !y.trim() || !Number.isFinite(Number(x)) ||
-          !Number.isFinite(Number(y))
-        ) {
-          setStatus("Enter valid coordinates");
-          return;
-        }
-        saveHistory();
-        o.x = Number(x);
-        o.y = -Number(y);
-        break;
-      }
-      default:
-        setStatus("Unknown point action");
-        return;
-    }
+    showPointSettings(o);
+    $("#pointDialog").showModal();
+  };
+  $("#pointCancel").onclick = () => $("#pointDialog").close();
+  $("#pointRelease").onclick = () => {
+    const o = objects.find((x) => x.id === pointSettingsId);
+    if (o?.dependency?.type !== "onshape") return;
+    saveHistory();
+    delete o.dependency;
     draw();
-    setStatus("Point updated");
+    showPointSettings(o);
+    setStatus("Point released from object");
+  };
+  $("#pointForm").onsubmit = (event) => {
+    event.preventDefault();
+    const o = objects.find((x) => x.id === pointSettingsId);
+    if (!o || o.dependency) {
+      $("#pointDialog").close();
+      return;
+    }
+    const xText = $("#pointX").value.trim(), yText = $("#pointY").value.trim();
+    const x = Number(xText),
+      y = Number(yText),
+      fixed = $("#pointFixed").checked;
+    if (!xText || !yText || !Number.isFinite(x) || !Number.isFinite(y)) {
+      setStatus("Enter valid coordinates");
+      return;
+    }
+    if (o.x !== x || o.y !== -y || !!o.fixed !== fixed) {
+      saveHistory();
+      o.x = x;
+      o.y = y === 0 ? 0 : -y;
+      o.fixed = fixed;
+      draw();
+      setStatus("Point updated");
+    }
+    $("#pointDialog").close();
   };
   $("#rename").onclick = () => {
     const n = prompt("Drawing name", name);
