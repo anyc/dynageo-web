@@ -29,7 +29,8 @@
     dpr = 1,
     snap = false,
     lastTransform = null,
-    previewCache = null;
+    previewCache = null,
+    geometryDirty = true;
   const imageCache = new Map();
   let imagePosition = null, nextId = Date.now() * 1000;
   function newId() {
@@ -188,6 +189,7 @@
   };
   function saveHistory() {
     previewCache = null;
+    geometryDirty = true;
     history.push(JSON.stringify({ objects, name, lastTransform }));
     if (history.length > 80) history.shift();
     future = [];
@@ -219,7 +221,10 @@
     draw();
   }
   function draw() {
-    updateDerivedPoints();
+    if (geometryDirty) {
+      updateDerivedPoints();
+      geometryDirty = false;
+    }
     const w = canvas.clientWidth, h = canvas.clientHeight;
     ctx.clearRect(0, 0, w, h);
     ctx.fillStyle = "#f8fafb";
@@ -2659,9 +2664,11 @@
           "1,0,0,1,0,0",
         );
         if (raw === null) return;
-        const values = raw.split(",").map((x) => Number(x.trim()));
+        const fields = raw.split(",").map((x) => x.trim());
+        const values = fields.map(Number);
         if (
-          values.length !== 6 || values.some((x) => !Number.isFinite(x)) ||
+          values.length !== 6 || fields.some((x) => !x) ||
+          values.some((x) => !Number.isFinite(x)) ||
           values[0] * values[3] - values[1] * values[2] === 0
         ) {
           setStatus("Enter six numbers and an invertible matrix");
@@ -3779,6 +3786,7 @@
     }`;
     if (drag?.id) {
       previewCache = null;
+      geometryDirty = true;
       const o = objects.find((x) => x.id === drag.id);
       if (o) {
         if (!drag.saved) {
@@ -3942,6 +3950,7 @@
   function restore(from, to) {
     if (!from.length) return;
     previewCache = null;
+    geometryDirty = true;
     to.push(JSON.stringify({ objects, name, lastTransform }));
     ({ objects, name, lastTransform = null } = JSON.parse(from.pop()));
     pending = [];
@@ -4183,6 +4192,7 @@
         pending,
         intersectionsPreview,
         selected,
+        geometryDirty,
         history: history.slice(),
         future: future.slice(),
       };
@@ -4213,6 +4223,7 @@
           pending,
           intersectionsPreview,
           selected,
+          geometryDirty,
           history,
           future,
         } = previous);
@@ -4319,6 +4330,7 @@
     snap = !snap;
     $("#gridSnap").textContent = "Snap: " + (snap ? "on" : "off");
     setStatus("Grid snapping " + (snap ? "on" : "off"));
+    draw();
   };
   $("#pointOptions").onclick = () => {
     const o = objects.find((x) => x.id === selected);

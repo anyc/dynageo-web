@@ -28,13 +28,16 @@ const listeners={};
 const sandbox = {DynaExpressions:globalThis.DynaExpressions,DynaGeometry:globalThis.DynaGeometry,DynaRational:globalThis.DynaRational,document:{querySelector:element,querySelectorAll:s=>s==='.tool'?tools:[]},
   addEventListener(type,callback){listeners[type]=callback}, devicePixelRatio:1, prompt:()=>null, console, Math, Date, Blob, URL, Image:class{constructor(){this.complete=true;this.naturalWidth=10}}, FileReader:class{readAsDataURL(){this.result='data:image/png;base64,AA==';this.onload()}}};
 let source=fs.readFileSync('app.js','utf8');
-source=source.replace(/\}\)\(\);\s*$/, `globalThis.api={setTool,construct,draw,setSelected(id){selected=id},expressionValues,hoverTarget,visibleLine,overlapStatus,previewIntersections,get objects(){return objects},set objects(v){objects=v},intersections,nearest};
+sandbox.updateCount=0;
+source=source.replace('function updateDerivedPoints() {', 'function updateDerivedPoints() { globalThis.updateCount++;');
+source=source.replace(/\}\)\(\);\s*$/, `globalThis.api={setTool,construct,draw(){geometryDirty=true;draw()},redraw:draw,setSelected(id){selected=id},expressionValues,hoverTarget,visibleLine,overlapStatus,previewIntersections,get objects(){return objects},set objects(v){objects=v;geometryDirty=true},intersections,nearest};
 })();`);
 vm.runInNewContext(source,sandbox);
 const api=sandbox.api;
 element('#toolPicker').onchange({target:{value:'midpoint'}});assert.equal(element('#toolPicker').value,'midpoint');assert.match(element('#hint').textContent,/midpoint/);listeners.keydown({target:{matches:()=>false},key:'l',ctrlKey:false,metaKey:false,altKey:false});assert.equal(element('#toolPicker').value,'line');
 function tool(name, ...points){api.setTool(name);for(const p of points) api.construct(p)}
 const p=(x,y)=>({x,y});
+const updateBaseline=sandbox.updateCount;api.redraw();api.redraw();assert.equal(sandbox.updateCount,updateBaseline);
 const clipped=api.visibleLine(p(0,0),p(.001,0));assert.ok(Math.abs(clipped[0].x+400)<1e-8);assert.ok(Math.abs(clipped[1].x-400)<1e-8);const clippedRay=api.visibleLine(p(0,0),p(.001,0),true);assert.equal(clippedRay[0].x,0);assert.equal(clippedRay[1].x,400);
 tool('point',p(0,0),p(100,0),p(0,100));
 tool('circle3',p(0,0),p(100,0),p(0,100));
@@ -158,6 +161,8 @@ api.objects=[];tool('point',p(100,0),p(0,0),p(0,100));tool('angle',p(100,0),p(0,
 api.objects=[];tool('point',p(0,0),p(100,0));tool('circle',p(0,0),p(100,0));tool('area',p(0,100));assert.ok(Math.abs(api.expressionValues().Area1-Math.PI*10000)<1e-7);
 api.objects[1].x=50;api.draw();assert.ok(Math.abs(api.expressionValues().Area1-Math.PI*2500)<1e-7);
 tool('segment',p(0,0),p(50,0));api.setTool('length');assert.equal(api.hoverTarget(p(25,0)).type,'segment');assert.equal(api.hoverTarget(p(0,50)).type,'circle');tool('length',p(25,0));assert.equal(api.expressionValues().Length1,50);tool('length',p(0,50));assert.ok(Math.abs(api.expressionValues().Length2-100*Math.PI)<1e-7);
+// Every drag update recomputes dependent geometry, not just the first one.
+api.objects=[];tool('point',p(0,0),p(100,0));tool('midpoint',p(0,0),p(100,0));api.setTool('select');element('#board').onpointerdown({pointerId:1,clientX:500,clientY:300});element('#board').onpointermove({clientX:550,clientY:300});assert.equal(api.objects[2].x,75);element('#board').onpointermove({clientX:600,clientY:300});assert.equal(api.objects[2].x,100);element('#board').onpointerup();
 // Pointer input and grid snapping use the same world coordinates.
 api.objects=[];api.setTool('point');element('#gridSnap').click();element('#board').onpointerdown({pointerId:1,clientX:433,clientY:348});assert.equal(api.objects[0].x,40);assert.equal(api.objects[0].y,40);assert.ok(arcs.some(p=>p.x===440&&p.y===340));element('#gridSnap').click();api.objects=[];element('#zoomIn').click();element('#board').onpointerdown({pointerId:1,clientX:523,clientY:348});assert.ok(arcs.some(p=>Math.abs(p.x-523)<1e-8&&Math.abs(p.y-348)<1e-8));element('#fit').click();
 // Coordinate entry and numeric annotations retain their values.
@@ -173,7 +178,7 @@ api.objects=[{id:1,type:'point',label:'A',x:0,y:0},{id:2,type:'point',label:'B',
 // Distinct composite curves intersect through their rational construction history.
 api.objects=[{id:101,type:'point',label:'A',x:0,y:0},{id:102,type:'point',label:'B',x:2,y:0},{id:103,type:'point',label:'C',x:0,y:1},{id:104,type:'ellipse',label:'e',a:101,b:102,c:103},{id:105,type:'point',label:'D',x:1,y:0},{id:106,type:'circle',label:'c',a:101,b:105},{id:107,type:'inverseCurve',label:'inverse',inverseDomain:{source:104,circle:106}},{id:108,type:'mappedCurve',label:'shifted',mappedDomain:{source:107,spec:{kind:'translate',from:101,to:105}}}];api.draw();const composed=api.intersections(api.objects[6],api.objects[7]);assert.equal(composed.length,3);for(const p of composed){const d=p.x*p.x+p.y*p.y,dx=p.x-1,e=dx*dx+p.y*p.y;assert.ok(Math.abs((p.x/d)**2/4+(p.y/d)**2-1)<1e-5);assert.ok(Math.abs((dx/e)**2/4+(p.y/e)**2-1)<1e-5)}
 // Affine-map coefficients use the same upward-positive y axis as coordinate entry.
-api.objects=[];tool('point',p(20,-30));sandbox.prompt=()=> '1,2,3,7,3,4';tool('affine',p(20,-30));const affinePoint=api.objects.filter(o=>o.type==='point'&&!o.hidden).at(-1);assert.equal(affinePoint.x,83);assert.equal(affinePoint.y,-274);
+api.objects=[];tool('point',p(20,-30));sandbox.prompt=()=> '1,2,3,7,3,4';tool('affine',p(20,-30));const affinePoint=api.objects.filter(o=>o.type==='point'&&!o.hidden).at(-1);assert.equal(affinePoint.x,83);assert.equal(affinePoint.y,-274);const beforeInvalidAffine=api.objects.length;sandbox.prompt=()=> '1,,0,1,0,0';tool('affine',p(20,-30));assert.equal(api.objects.length,beforeInvalidAffine);assert.match(element('#status').textContent,/six numbers/);
 // Fixed points cannot be dragged; text and images are saved as objects.
 api.objects=[];tool('point',p(0,0));api.setSelected(api.objects[0].id);sandbox.prompt=()=> 'fix';element('#pointOptions').click();api.setTool('select');element('#board').onpointerdown({pointerId:1,clientX:400,clientY:300});element('#board').onpointermove({clientX:430,clientY:340});element('#board').onpointerup();assert.equal(api.objects[0].x,0);assert.equal(api.objects[0].y,0);
 sandbox.prompt=()=> 'Label';tool('text',p(20,20));assert.ok(api.objects.some(o=>o.type==='text'&&o.text==='Label'));tool('image',p(30,30));element('#imageFile').onchange({target:{files:[{}],value:'image.png'}});assert.ok(api.objects.some(o=>o.type==='image'&&o.data.startsWith('data:image/')));
