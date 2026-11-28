@@ -212,6 +212,14 @@ api.objects=[];tool('point',p(0,0),p(100,0),p(0,50),p(100,50));tool('segment',p(
 api.objects=[];tool('point',p(0,0),p(100,0),p(0,50),p(100,50));tool('segment',p(0,0),p(100,0));tool('line',p(0,50),p(100,50));tool('reflect',p(50,0),p(50,50));const oldMapped=api.objects.find(o=>o.type==='segment'&&o.label.endsWith('′'));delete oldMapped.sourceObject;const originalSegment=api.objects.find(o=>o.type==='segment'&&!o.label.endsWith('′'));api.deleteObject(originalSegment);assert.ok(!api.objects.some(o=>o.type==='segment'));
 // Inverted polygons saved before ownership metadata do not leave orphan images.
 api.objects=[];tool('point',p(0,0),p(0,100),p(200,0),p(300,0),p(200,100));tool('circle',p(0,0),p(0,100));tool('polygon',p(200,0),p(300,0),p(200,100),p(200,0));tool('invert',p(250,0),p(0,100));for(const o of api.objects)if(o.hidden&&o.owner!=null)delete o.owner;const oldPolygon=api.objects.find(o=>o.type==='polygon');api.deleteObject(oldPolygon);assert.ok(!api.objects.some(o=>o.inverseDomain));assert.ok(api.objects.some(o=>o.type==='circle'));
+// Editable annotations respond to their own tools and to double-click in Select.
+assert.doesNotMatch(markup,/id="editObject"/);
+api.objects=[{id:9001,type:'text',label:'Text',text:'Before',x:10,y:10},{id:9002,type:'number',label:'n',name:'n',value:2,x:100,y:10},{id:9003,type:'image',label:'Image',data:'data:image/png;base64,AA==',x:200,y:10,width:30,height:20}];
+api.setTool('text');assert.equal(api.hoverTarget(p(15,5)).id,9001);sandbox.prompt=()=> 'After';api.construct(p(15,5));assert.equal(api.objects.length,3);assert.equal(api.objects[0].text,'After');element('#undo').click();assert.equal(api.objects[0].text,'Before');element('#redo').click();assert.equal(api.objects[0].text,'After');
+api.setTool('select');sandbox.prompt=()=> 'Double click';element('#board').ondblclick({clientX:415,clientY:305});assert.equal(api.objects[0].text,'Double click');
+api.setTool('number');sandbox.prompt=()=> '7';api.construct(p(105,5));assert.equal(api.objects[1].value,7);assert.equal(api.objects.length,3);
+api.setTool('image');let dimensions=['40','50'];sandbox.prompt=()=>dimensions.shift();api.construct(p(205,15));assert.equal(api.objects[2].width,40);assert.equal(api.objects[2].height,50);assert.equal(api.objects.length,3);
+api.setTool('text');sandbox.prompt=()=> 'New label';api.construct(p(-200,-200));assert.equal(api.objects.length,4);assert.equal(api.objects[3].text,'New label');
 // Opening a saved drawing restores dynamic relationships.
 (async()=>{
   api.objects=[];await element('#file').onchange({target:{files:[{text:async()=>radicalSnapshot}],value:'radical.json'}});assert.ok(api.objects.some(o=>o.label==='Radical axis'));

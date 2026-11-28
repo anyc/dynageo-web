@@ -850,9 +850,10 @@
       height: (lines.length * 15 + 6) / zoom,
     };
   }
-  function pickAnnotation(p) {
+  function pickAnnotation(p, type = null) {
     for (const o of [...objects].reverse()) {
       if (
+        !o.hidden && (!type || o.type === type) &&
         [
           "text",
           "comment",
@@ -2784,6 +2785,15 @@
     }
   }
   function construct(p) {
+    if (["text", "comment", "number", "expression", "image"].includes(tool)) {
+      const existing = pickAnnotation(p, tool);
+      if (existing) {
+        selected = existing.id;
+        draw();
+        editObject(existing);
+        return;
+      }
+    }
     if (tool === "delete") {
       deleteObject(nearest(p) || pickAnnotation(p) || pickShape(p));
       return;
@@ -3965,10 +3975,10 @@
     if (tool === "select" || tool === "delete") {
       return point || pickAnnotation(p) || shape;
     }
-    if (
-      tool === "point" || tool === "coordinates" ||
-      ["text", "comment", "number", "expression", "image"].includes(tool)
-    ) return null;
+    if (["text", "comment", "number", "expression", "image"].includes(tool)) {
+      return pickAnnotation(p, tool);
+    }
+    if (tool === "point" || tool === "coordinates") return null;
     if (tool === "radical") {
       return shape && shape.type === "circle" && !shape.inverseDomain &&
           (!pending.length || shape.id !== pending[0].id)
@@ -4192,6 +4202,17 @@
   canvas.onpointerup = () => {
     drag = null;
   };
+  canvas.ondblclick = (event) => {
+    if (tool !== "select") return;
+    const o = pickAnnotation(world(pointer(event)));
+    if (
+      !o ||
+      !["text", "comment", "number", "expression", "image"].includes(o.type)
+    ) return;
+    selected = o.id;
+    draw();
+    editObject(o);
+  };
   canvas.onpointerleave = () => {
     $("#coords").textContent = "x: —  y: —";
     hover = null;
@@ -4318,9 +4339,11 @@
     hoverPoint = null;
     draw();
     $("#hint").textContent = tool === "select"
-      ? "Select and drag points · Choose a tool to construct"
+      ? "Select and drag points · Double-click text or values to edit"
       : tool === "delete"
       ? "Click an object to delete it"
+      : ["text", "comment", "number", "expression", "image"].includes(tool)
+      ? "Click an existing object to edit, or an empty area to create"
       : tool === "point"
       ? "Click anywhere to place a free point"
       : tool === "coordinates"
@@ -4743,12 +4766,7 @@
     draw();
     setStatus("Default color restored");
   };
-  $("#editObject").onclick = () => {
-    const o = objects.find((v) => v.id === selected);
-    if (!o) {
-      setStatus("Select an object first");
-      return;
-    }
+  function editObject(o) {
     if (o.type === "number") {
       const value = prompt("Numeric value", String(o.value));
       if (value === null) return;
@@ -4799,7 +4817,7 @@
     }
     draw();
     setStatus("Object updated");
-  };
+  }
   $("#gridSnap").onclick = () => {
     snap = !snap;
     $("#gridSnap").textContent = "Snap: " + (snap ? "on" : "off");
