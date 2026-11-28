@@ -133,5 +133,6 @@ tool('segment',p(0,0),p(50,0));tool('length',p(25,0));assert.equal(api.expressio
   api.objects=[];const input={files:[{text:async()=>saved}],value:'drawing.json'};
   await element('#file').onchange({target:input});
   assert.equal(api.objects.length,3);api.objects[1].x=200;api.draw();assert.equal(api.objects[2].x,100);
+  const invalid={files:[{text:async()=>JSON.stringify({format:'DynaGeoWeb',version:1,objects:[{id:1,type:'point',label:'A',x:0,y:0,dependency:{type:'midpoint',points:[2,3]}}]})}],value:'bad.json'};await element('#file').onchange({target:invalid});assert.equal(api.objects.length,3);assert.equal(api.objects[2].x,100);
   console.log('Dynamic constructions, transformations and loading: OK');
 })().catch(error=>{console.error(error);process.exitCode=1});
