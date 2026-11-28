@@ -69,4 +69,17 @@ api.objects=[];tool('point',p(0,0),p(100,0),p(50,-50),p(50,50));tool('segment',p
 const intersection=api.objects.filter(o=>o.type==='point').at(-1);assert.equal(intersection.x,50);assert.ok(!intersection.invalid);
 api.objects[2].x=150;api.objects[3].x=150;api.draw();assert.equal(intersection.invalid,true);
 api.objects[2].x=40;api.objects[3].x=40;api.draw();assert.ok(!intersection.invalid);assert.equal(intersection.x,40);
+// Binding works even when the chosen independent line was constructed later.
+api.objects=[];tool('point',p(50,50),p(0,0),p(100,0));tool('line',p(0,0),p(100,0));tool('bind',p(50,50),p(30,0));
+const bound=api.objects[0];assert.equal(bound.dependency.type,'onshape');assert.equal(bound.y,0);
+api.objects[2].y=100;api.draw();assert.equal(bound.x,50);assert.equal(bound.y,50);
+// A regular polygon follows both defining vertices.
+api.objects=[];tool('point',p(0,0),p(100,0));sandbox.prompt=()=> '4';tool('regular',p(0,0),p(100,0));
+const square=api.objects.find(o=>o.type==='polygon');assert.equal(square.points.length,4);
+const vertex=api.objects.find(o=>o.id===square.points[2]);assert.ok(Math.abs(vertex.x-100)<1e-8);assert.ok(Math.abs(vertex.y-100)<1e-8);
+api.objects[1].x=200;api.draw();assert.ok(Math.abs(vertex.x-200)<1e-8);assert.ok(Math.abs(vertex.y-200)<1e-8);
+// A perpendicular foot follows its point and its supporting line.
+api.objects=[];tool('point',p(50,50),p(0,0),p(100,0));tool('line',p(0,0),p(100,0));tool('foot',p(50,50),p(30,0));
+const perpendicular=api.objects.find(o=>o.label==='Perpendicular segment'),foot=api.objects.find(o=>o.id===perpendicular.b);assert.equal(foot.x,50);assert.equal(foot.y,0);
+api.objects[1].y=10;api.objects[2].y=10;api.draw();assert.equal(foot.y,10);
 console.log('Dynamic constructions and transformations: OK');
