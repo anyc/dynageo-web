@@ -37,5 +37,11 @@
     const points=angles.map(t=>({x:c.x+u.x*Math.cos(t)+v.x*Math.sin(t),y:c.y+u.y*Math.cos(t)+v.y*Math.sin(t)}));
     return points.filter((p,i)=>points.findIndex(q=>Math.hypot(q.x-p.x,q.y-p.y)<1e-7*Math.max(1,Math.hypot(u.x,u.y),Math.hypot(v.x,v.y)))===i);
   }
-  root.DynaGeometry={realRoots,intersectConics};
+  function intersectConicLine(conic,p,q){
+    const {center:c,u,v}=conic,det=u.x*v.y-u.y*v.x;if(Math.abs(det)<1e-12)return [];
+    const x=p.x-c.x,y=p.y-c.y,dx=q.x-p.x,dy=q.y-p.y,px=(x*v.y-y*v.x)/det,py=(u.x*y-u.y*x)/det,vx=(dx*v.y-dy*v.x)/det,vy=(u.x*dy-u.y*dx)/det;
+    const a=vx*vx+vy*vy,b=2*(px*vx+py*vy),d=px*px+py*py-1,disc=b*b-4*a*d;if(a<1e-20||disc< -1e-9)return [];
+    const root=Math.sqrt(Math.max(0,disc)),ts=disc<1e-9?[-b/(2*a)]:[(-b-root)/(2*a),(-b+root)/(2*a)];return ts.map(t=>({x:p.x+t*dx,y:p.y+t*dy}));
+  }
+  root.DynaGeometry={realRoots,intersectConics,intersectConicLine};
 })(typeof globalThis==='object'?globalThis:this);

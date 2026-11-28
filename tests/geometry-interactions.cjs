@@ -71,6 +71,10 @@ api.objects.find(o=>o.id===secant.b).x=0;api.draw();crossings=api.intersections(
 // An inverted segment keeps its finite domain when intersected.
 api.objects=[];tool('point',p(0,0),p(100,0),p(200,-100),p(200,100),p(-300,0),p(300,0));tool('circle',p(0,0),p(100,0));tool('segment',p(200,-100),p(200,100));tool('line',p(-300,0),p(300,0));tool('invert',p(200,30),p(0,100));
 const invertedSegment=api.objects.find(o=>o.inverseDomain);assert.ok(invertedSegment);const xAxis=api.objects.find(o=>o.label==='L1');const segmentCrossings=api.intersections(invertedSegment,xAxis);assert.equal(segmentCrossings.length,1);assert.ok(Math.abs(segmentCrossings[0].x-50)<1e-7);
+// Inverting an ellipse yields a curve with exact line intersections.
+api.objects=[];tool('point',p(0,0),p(100,0));tool('circle',p(0,0),p(100,0));sandbox.prompt=()=> '2,0,0,1,0,0';tool('affine',p(0,100));tool('invert',p(200,0),p(70.71,70.71));
+const invertedEllipse=api.objects.find(o=>o.type==='inverseCurve');assert.ok(invertedEllipse);
+tool('point',p(-200,0),p(200,0));tool('line',p(-200,0),p(200,0));const axis=api.objects.find(o=>o.type==='line');const inverseCrossings=api.intersections(invertedEllipse,axis);assert.equal(inverseCrossings.length,2);for(const v of inverseCrossings)assert.ok(Math.abs(Math.abs(v.x)-50)<1e-6);tool('intersection',p(150,0),p(0,100));const inverseIntersection=api.objects.filter(o=>o.type==='point'&&!o.hidden).at(-1);assert.equal(inverseIntersection.dependency.type,'intersection');assert.ok(!inverseIntersection.invalid);assert.ok(Math.abs(Math.abs(inverseIntersection.x)-50)<1e-6);
 // A point and tangent remain attached to an affine ellipse.
 api.objects=[];tool('point',p(0,0),p(100,0));tool('circle',p(0,0),p(100,0));sandbox.prompt=()=> '2,0,0,1,0,0';tool('affine',p(0,100));
 tool('onshape',p(200,0));const ellipsePoint=api.objects.filter(o=>o.type==='point'&&!o.hidden).at(-1);assert.equal(ellipsePoint.x,200);
