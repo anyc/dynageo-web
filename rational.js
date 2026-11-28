@@ -21,7 +21,7 @@
     const steps=[],seen=new Set();let current=shape;
     while(current&&(current.inverseDomain||current.mappedDomain)){
       if(seen.has(current.id))return null;seen.add(current.id);
-      if(current.inverseDomain){steps.push({kind:'inversion',circle:current.inverseDomain.circle});current=get(current.inverseDomain.source)}
+      if(current.inverseDomain){const circle=current.inverseDomain.circle;if(steps.at(-1)?.kind==='inversion'&&steps.at(-1).circle===circle)steps.pop();else steps.push({kind:'inversion',circle});current=get(current.inverseDomain.source)}
       else{steps.push({kind:'mapping',spec:current.mappedDomain.spec});current=get(current.mappedDomain.source)}
     }
     if(!current||!['line','ray','segment','vector','circle','arc','ellipse','ellipsearc'].includes(current.type))return null;
