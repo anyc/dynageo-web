@@ -10,7 +10,7 @@ const objects=[
  {id:14,type:'point',x:1,y:0},
 ];
 const get=id=>objects.find(o=>o.id===id);
-function map(p,spec,inverse){if(spec.kind!=='translate')throw Error('unexpected mapping');const from=get(spec.from),to=get(spec.to),sign=inverse?-1:1;return {x:p.x+sign*(to.x-from.x),y:p.y+sign*(to.y-from.y)}}
+function map(p,spec,inverse){if(spec.kind==='affine'){const m=spec.matrix;if(inverse){const det=m[0]*m[3]-m[1]*m[2],x=p.x-m[4],y=p.y-m[5];return {x:(m[3]*x-m[1]*y)/det,y:(-m[2]*x+m[0]*y)/det}}return {x:m[0]*p.x+m[1]*p.y+m[4],y:m[2]*p.x+m[3]*p.y+m[5]}}if(spec.kind!=='translate')throw Error('unexpected mapping');const from=get(spec.from),to=get(spec.to),sign=inverse?-1:1;return {x:p.x+sign*(to.x-from.x),y:p.y+sign*(to.y-from.y)}}
 const api=globalThis.DynaRational;
 const actual=api.intersect(get(8),get(12),get,map);
 assert.equal(actual.length,4);
@@ -21,5 +21,17 @@ for(const p of shifted){const d=p.x*p.x+p.y*p.y,dx=p.x-1,e=dx*dx+p.y*p.y;assert.
 let seed=52971;const random=()=>((seed=(seed*1664525+1013904223)>>>0)/2**32);
 for(let i=0;i<40;i++){
  const theta=random()*2*Math.PI,px=2*Math.cos(theta),py=Math.sin(theta),d=px*px+py*py,known={x:px/d,y:py/d},angle=random()*2*Math.PI,r=.2+random(),center={id:200,type:'point',x:known.x+r*Math.cos(angle),y:known.y+r*Math.sin(angle)},edge={id:201,type:'point',x:center.x+r,y:center.y},circle={id:202,type:'circle',a:200,b:201};objects.push(center,edge,circle);const crossings=api.intersect(get(8),circle,get,map);assert.ok(crossings.some(p=>Math.hypot(p.x-known.x,p.y-known.y)<1e-4),`missing known composed crossing ${i}`);objects.splice(-3,3);
+}
+// Known crossings remain discoverable after four distinct inversions.
+for(let trial=0;trial<200;trial++){
+ const theta=random()*Math.PI*2;let known={x:2*Math.cos(theta),y:Math.sin(theta)},source=4;const added=[];
+ for(let i=0;i<4;i++){const center={id:300+i*3,type:'point',x:3*Math.cos(i*1.5+.3),y:3*Math.sin(i*1.5+.3)},edge={id:301+i*3,type:'point',x:center.x+1.5,y:center.y},circle={id:302+i*3,type:'circle',a:center.id,b:edge.id},shape={id:400+i,type:'inverseCurve',inverseDomain:{source,circle:circle.id}};added.push(center,edge,circle,shape);source=shape.id;const dx=known.x-center.x,dy=known.y-center.y,d=dx*dx+dy*dy;known={x:center.x+2.25*dx/d,y:center.y+2.25*dy/d}}
+ const p={id:500,type:'point',x:known.x-1,y:known.y-.37},q={id:501,type:'point',x:known.x+1,y:known.y+.37},line={id:502,type:'line',a:500,b:501};objects.push(...added,p,q,line);const intersections=api.intersect(get(source),line,get,map);assert.ok(intersections.some(p=>Math.hypot(p.x-known.x,p.y-known.y)<1e-4),`missing four-inversion crossing ${trial}`);objects.splice(-added.length-3);
+}
+// Nonuniform affine maps across six inversions must retain known crossings.
+for(let trial=0;trial<40;trial++){
+ const theta=random()*Math.PI*2;let known={x:2*Math.cos(theta),y:Math.sin(theta)},source=4;const added=[];
+ for(let i=0;i<6;i++){const center={id:600+i*4,type:'point',x:3*Math.cos(i*1.5+.3),y:3*Math.sin(i*1.5+.3)},edge={id:601+i*4,type:'point',x:center.x+1.5,y:center.y},circle={id:602+i*4,type:'circle',a:center.id,b:edge.id},inverse={id:700+i*2,type:'inverseCurve',inverseDomain:{source,circle:circle.id}},mapped={id:701+i*2,type:'mappedCurve',mappedDomain:{source:inverse.id,spec:{kind:'affine',matrix:[1.1,.1,.04,.9,.05,-.03]}}};added.push(center,edge,circle,inverse,mapped);source=mapped.id;const dx=known.x-center.x,dy=known.y-center.y,d=dx*dx+dy*dy;known=map({x:center.x+2.25*dx/d,y:center.y+2.25*dy/d},mapped.mappedDomain.spec,false)}
+ const p={id:800,type:'point',x:known.x-1,y:known.y-.37},q={id:801,type:'point',x:known.x+1,y:known.y+.37},line={id:802,type:'line',a:800,b:801};objects.push(...added,p,q,line);const crossings=api.intersect(get(source),line,get,map);assert.ok(crossings.some(p=>Math.hypot(p.x-known.x,p.y-known.y)<1e-4),`missing nonuniform crossing ${trial}`);objects.splice(-added.length-3);
 }
 console.log('Composed curve intersections: OK');
