@@ -1,0 +1,16 @@
+# DynaGeo Web
+
+Open `index.html` in a modern browser. No build step is required. Use the horizontally scrollable toolbar to choose a construction; the hint at the bottom of the drawing describes the next selection. Select and drag free points to update dependent constructions. Drag the blank drawing to pan.
+
+A polygon is closed by selecting its first vertex again. A regular polygon uses its first two vertices and a side count. Circle intersections are selected by choosing each object near the intended crossing. Objects such as midpoints, intersections, constrained points, and transformed figures follow their defining objects. Select an annotation or numeric value and use **Edit** to change it. Select a point and use **Point settings** to change coordinates, fix or unfix it, or release it from a parent object. **Snap** applies to free points.
+
+Distances, angles, and areas are available to expressions using their names without spaces, such as `Distance1`, `Angle1`, and `Area1`. Expressions support arithmetic, parentheses, `pi`, `e`, and the functions `sin`, `cos`, `tan`, `sqrt`, `abs`, `log`, and `exp`. Angles are measured in degrees; trigonometric functions take radians. Number and expression values can also be referenced by name.
+
+Save downloads a JSON drawing, including its dependencies and images; Open reads this format. The original Delphi `.geo` and `.geox` formats are not yet supported. Several advanced constructions and some transformations are still being ported.
+
+Run the interaction and expression checks with:
+
+```sh
+node tests/geometry-interactions.cjs
+node tests/expressions.cjs
+```

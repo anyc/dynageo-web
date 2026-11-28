@@ -15,11 +15,12 @@ function element(selector) {
 }
 const toolNames = [...fs.readFileSync('index.html','utf8').matchAll(/data-tool="([^"]+)"/g)].map(m=>m[1]);
 const tools = toolNames.map(name => {const el=element(`tool:${name}`);el.dataset.tool=name;return el});
-const sandbox = {document:{querySelector:element,querySelectorAll:s=>s==='.tool'?tools:[]},
+require('../expressions.js');
+const sandbox = {DynaExpressions:globalThis.DynaExpressions,document:{querySelector:element,querySelectorAll:s=>s==='.tool'?tools:[]},
   addEventListener(){}, devicePixelRatio:1, prompt:()=>null, console, Math, Date, Blob, URL};
 let source=fs.readFileSync('app.js','utf8');
 source=source.replace('buttons();resize();\n})();', `buttons();resize();
-  globalThis.api={setTool(t){tool=t;pending=[]},construct,draw,setSelected(id){selected=id},get objects(){return objects},set objects(v){objects=v},intersections,nearest};
+  globalThis.api={setTool(t){tool=t;pending=[]},construct,draw,setSelected(id){selected=id},expressionValues,get objects(){return objects},set objects(v){objects=v},intersections,nearest};
 })();`);
 vm.runInNewContext(source,sandbox);
 const api=sandbox.api;
@@ -54,6 +55,16 @@ api.objects.find(o=>o.label==='A').x=10;api.draw();assert.equal(mappedCenter.x,2
 tool('point',p(190,0));tool('invert',p(190,0),p(73.64,63.64));
 const inverse=api.objects.filter(o=>o.type==='point'&&!o.hidden).at(-1);assert.equal(inverse.x,55);
 api.objects.find(o=>o.label==='C').x=100;api.draw();assert.equal(inverse.x,100);
+// Affine maps preserve an arc as a constrained elliptical arc.
+api.objects=[];tool('point',p(0,0),p(100,0),p(0,100));tool('arc',p(0,0),p(100,0),p(0,100));
+sandbox.prompt=()=> '2,0,0,1,0,0';tool('affine',p(70.71,70.71));const ellipticalArc=api.objects.find(o=>o.type==='ellipsearc');assert.ok(ellipticalArc);
+tool('onshape',p(141.42,70.71));const onArc=api.objects.filter(o=>o.type==='point'&&!o.hidden).at(-1);assert.equal(onArc.dependency.object,ellipticalArc.id);assert.ok(Math.abs(onArc.x-141.42)<0.1);assert.ok(Math.abs(onArc.y-70.71)<0.1);
+// A point and tangent remain attached to an affine ellipse.
+api.objects=[];tool('point',p(0,0),p(100,0));tool('circle',p(0,0),p(100,0));sandbox.prompt=()=> '2,0,0,1,0,0';tool('affine',p(0,100));
+tool('onshape',p(200,0));const ellipsePoint=api.objects.filter(o=>o.type==='point'&&!o.hidden).at(-1);assert.equal(ellipsePoint.x,200);
+tool('tangent',p(200,0),p(141.42,70.71));const tangent=api.objects.find(o=>o.label==='Tangent');assert.ok(tangent);
+let tangentDirection=api.objects.find(o=>o.id===tangent.b);assert.ok(Math.abs(tangentDirection.x-200)<1e-8);assert.notEqual(tangentDirection.y,0);
+api.objects.find(o=>o.label==='A').x=10;api.draw();assert.ok(!ellipsePoint.invalid);assert.ok(!tangentDirection.invalid);
 // Fixed-radius circles retain their radius when the center moves.
 api.objects=[];tool('point',p(0,0));sandbox.prompt=()=> '50';tool('circlefixed',p(0,0));
 const fixed=api.objects.find(o=>o.type==='circle');let fixedEdge=api.objects.find(o=>o.id===fixed.b);assert.equal(fixedEdge.x,50);
@@ -82,4 +93,16 @@ api.objects[1].x=200;api.draw();assert.ok(Math.abs(vertex.x-200)<1e-8);assert.ok
 api.objects=[];tool('point',p(50,50),p(0,0),p(100,0));tool('line',p(0,0),p(100,0));tool('foot',p(50,50),p(30,0));
 const perpendicular=api.objects.find(o=>o.label==='Perpendicular segment'),foot=api.objects.find(o=>o.id===perpendicular.b);assert.equal(foot.x,50);assert.equal(foot.y,0);
 api.objects[1].y=10;api.objects[2].y=10;api.draw();assert.equal(foot.y,10);
-console.log('Dynamic constructions and transformations: OK');
+// Measurements can drive expressions and update when their endpoints move.
+api.objects=[];tool('point',p(0,0),p(100,0));tool('distance',p(0,0),p(100,0));
+api.objects.push({id:9999,type:'expression',name:'twice',label:'twice',expression:'2*Distance1',x:0,y:0});
+assert.equal(api.expressionValues().twice,200);api.objects[1].x=150;api.draw();assert.equal(api.expressionValues().twice,300);
+// Opening a saved drawing restores dynamic relationships.
+(async()=>{
+  api.objects=[];tool('point',p(0,0),p(100,0));tool('midpoint',p(0,0),p(100,0));
+  const saved=JSON.stringify({format:'DynaGeoWeb',version:1,name:'Round trip',objects:api.objects});
+  api.objects=[];const input={files:[{text:async()=>saved}],value:'drawing.json'};
+  await element('#file').onchange({target:input});
+  assert.equal(api.objects.length,3);api.objects[1].x=200;api.draw();assert.equal(api.objects[2].x,100);
+  console.log('Dynamic constructions, transformations and loading: OK');
+})().catch(error=>{console.error(error);process.exitCode=1});
