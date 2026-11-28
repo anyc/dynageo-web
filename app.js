@@ -1,91 +1,4433 @@
 (() => {
-  const canvas = document.querySelector('#board'), ctx = canvas.getContext('2d');
-  const $ = s => document.querySelector(s), all = s => [...document.querySelectorAll(s)];
-  const colors = {point:'#287d72',line:'#597c82',segment:'#718b8c',ray:'#597c82',vector:'#597c82',arc:'#60808a',circle:'#60808a',intersection:'#d18b55'};
-  let objects=[], tool='select', selected=null, hover=null, hoverPoint=null, intersectionsPreview=[], pending=[], drag=null, zoom=1, pan={x:0,y:0}, history=[], future=[], name='Untitled construction', dpr=1, snap=false, lastTransform=null, previewCache=null;
-  const imageCache=new Map();let imagePosition=null, nextId=Date.now()*1000;
-  function newId(){return ++nextId}
-  function lengthOf(shape){if(!shape||shape.inverseDomain||shape.mappedDomain)return null;const a=objects.find(o=>o.id===shape.a),b=objects.find(o=>o.id===shape.b),c=objects.find(o=>o.id===shape.c);if(!a||!b||a.invalid||b.invalid)return null;const dx=b.x-a.x,dy=b.y-a.y,r=Math.hypot(dx,dy);if(['segment','vector'].includes(shape.type))return {value:r,x:(a.x+b.x)/2,y:(a.y+b.y)/2};if(shape.type==='circle')return {value:2*Math.PI*r,x:a.x,y:a.y};const mod=v=>(v%(2*Math.PI)+2*Math.PI)%(2*Math.PI);if(shape.type==='arc'){if(!c||c.invalid)return null;const start=Math.atan2(dy,dx),end=Math.atan2(c.y-a.y,c.x-a.x),sweep=shape.anticlockwise?mod(start-end):mod(end-start);return {value:r*sweep,x:a.x,y:a.y}}if(['ellipse','ellipsearc'].includes(shape.type)){if(!c||c.invalid)return null;let sweep=2*Math.PI;if(shape.type==='ellipsearc'){const end=objects.find(o=>o.id===shape.d),vx=c.x-a.x,vy=c.y-a.y,det=dx*vy-dy*vx;if(!end||end.invalid||Math.abs(det)<1e-12)return null;const x=end.x-a.x,y=end.y-a.y,theta=Math.atan2((dx*y-dy*x)/det,(x*vy-y*vx)/det);sweep=shape.anticlockwise?-mod(-theta):mod(theta)}const vx=c.x-a.x,vy=c.y-a.y,steps=256,h=sweep/steps,speed=t=>Math.hypot(-dx*Math.sin(t)+vx*Math.cos(t),-dy*Math.sin(t)+vy*Math.cos(t));let sum=speed(0)+speed(sweep);for(let i=1;i<steps;i++)sum+=(i%2?4:2)*speed(i*h);return {value:Math.abs(sum*h/3),x:a.x,y:a.y}}return null}
-  function areaOf(shape){if(!shape||shape.inverseDomain)return null;if(shape.type==='polygon'){const pts=shape.points.map(id=>objects.find(p=>p.id===id));if(!pts.length||pts.some(p=>!p||p.invalid))return null;let area=0,x=0,y=0;for(let i=0;i<pts.length;i++){const a=pts[i],b=pts[(i+1)%pts.length];area+=a.x*b.y-b.x*a.y;x+=a.x;y+=a.y}return {value:Math.abs(area)/2,x:x/pts.length,y:y/pts.length}}const a=objects.find(o=>o.id===shape.a),b=objects.find(o=>o.id===shape.b),c=objects.find(o=>o.id===shape.c);if(!a||!b||a.invalid||b.invalid)return null;if(shape.type==='circle')return {value:Math.PI*((b.x-a.x)**2+(b.y-a.y)**2),x:a.x,y:a.y};if(shape.type==='ellipse'&&c&&!c.invalid)return {value:Math.PI*Math.abs((b.x-a.x)*(c.y-a.y)-(b.y-a.y)*(c.x-a.x)),x:a.x,y:a.y};return null}
-  function expressionValues(until=null){const vars=Object.create(null);for(const o of objects){if(o.id===until)break;if(o.type==='point'&&!o.hidden&&!o.invalid&&/^[A-Za-z_][A-Za-z_0-9]*$/.test(o.label)){vars[o.label+'_x']=o.x;vars[o.label+'_y']=displayY(o.y)}else if(o.type==='number')vars[o.name]=o.value;else if(o.type==='expression'){try{vars[o.name]=DynaExpressions.evaluate(o.expression,vars)}catch{}}else if(o.type==='distance'){const a=objects.find(p=>p.id===o.a),b=objects.find(p=>p.id===o.b);if(a&&b&&!a.invalid&&!b.invalid)vars[o.name||o.label.replace(/\s/g,'')]=Math.hypot(b.x-a.x,b.y-a.y)}else if(o.type==='angle'){const [a,b,c]=[o.a,o.b,o.c].map(id=>objects.find(p=>p.id===id));if(a&&b&&c&&!a.invalid&&!b.invalid&&!c.invalid){let d=Math.abs(Math.atan2(a.y-b.y,a.x-b.x)-Math.atan2(c.y-b.y,c.x-b.x))%(2*Math.PI);if(d>Math.PI)d=2*Math.PI-d;vars[o.name||o.label.replace(/\s/g,'')]=d*180/Math.PI}}else if(o.type==='length'){const length=lengthOf(objects.find(x=>x.id===o.shape));if(length)vars[o.name||o.label.replace(/\s/g,'')]=length.value}else if(o.type==='area'){const area=areaOf(objects.find(x=>x.id===o.polygon));if(area)vars[o.name||o.label.replace(/\s/g,'')]=area.value}}return vars}
-  const escapeText=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-  const displayY=y=>y===0?0:-y;
-  const setStatus=s=>{$('#status').textContent=s;$('#notice').textContent=s};
-  function saveHistory(){previewCache=null;history.push(JSON.stringify({objects,name,lastTransform}));if(history.length>80)history.shift();future=[];buttons()}
-  function buttons(){$('#undo').disabled=!history.length;$('#redo').disabled=!future.length}
-  // Keep geometry coordinates aligned with canvas coordinates: +y points down.
-  function world(p){return {x:(p.x-canvas.clientWidth/2-pan.x)/zoom,y:(p.y-canvas.clientHeight/2-pan.y)/zoom}}
-  function screen(p){return {x:canvas.clientWidth/2+pan.x+p.x*zoom,y:canvas.clientHeight/2+pan.y+p.y*zoom}}
-  function resize(){const r=canvas.getBoundingClientRect();dpr=devicePixelRatio||1;canvas.width=Math.round(r.width*dpr);canvas.height=Math.round(r.height*dpr);ctx.setTransform(dpr,0,0,dpr,0,0);draw()}
-  function draw(){updateDerivedPoints();const w=canvas.clientWidth,h=canvas.clientHeight;ctx.clearRect(0,0,w,h);ctx.fillStyle='#f8fafb';ctx.fillRect(0,0,w,h);ctx.save();ctx.translate(w/2+pan.x,h/2+pan.y);ctx.scale(zoom,zoom);
-    // Grid extents are in world coordinates after the canvas transform.
-    ctx.strokeStyle='#eaf0f1';ctx.lineWidth=1/zoom;const step=40;const left=(-w/2-pan.x)/zoom,right=(w/2-pan.x)/zoom,top=(-h/2-pan.y)/zoom,bottom=(h/2-pan.y)/zoom;for(let x=Math.floor(left/step)*step;x<=right;x+=step){ctx.beginPath();ctx.moveTo(x,top);ctx.lineTo(x,bottom);ctx.stroke()}for(let y=Math.floor(top/step)*step;y<=bottom;y+=step){ctx.beginPath();ctx.moveTo(left,y);ctx.lineTo(right,y);ctx.stroke()}
-    ctx.strokeStyle='#d5dfe1';ctx.lineWidth=1/zoom;ctx.beginPath();ctx.moveTo(left,0);ctx.lineTo(right,0);ctx.moveTo(0,top);ctx.lineTo(0,bottom);ctx.stroke();
-    for(const o of objects)if(o.type!=='point'&&!o.hidden)drawShape(o);for(const o of objects)if(o.type==='distance'){const a=objects.find(p=>p.id===o.a),b=objects.find(p=>p.id===o.b);if(a&&b&&!a.invalid&&!b.invalid){ctx.save();ctx.translate((a.x+b.x)/2,(a.y+b.y)/2);ctx.scale(1/zoom,1/zoom);ctx.font='12px DM Sans, sans-serif';ctx.fillStyle='#344e55';ctx.fillText(Math.hypot(b.x-a.x,b.y-a.y).toFixed(2),8,-8);ctx.restore()}}for(const o of objects)if(o.type==='length'){const length=lengthOf(objects.find(p=>p.id===o.shape));if(!length)continue;ctx.save();ctx.translate(length.x,length.y);ctx.scale(1/zoom,1/zoom);ctx.font='12px DM Sans, sans-serif';ctx.fillStyle='#344e55';ctx.fillText(length.value.toFixed(2),8,-8);ctx.restore()}for(const o of objects)if(o.type==='image'){let image=imageCache.get(o.data);if(!image){image=new Image();image.onload=()=>draw();image.src=o.data;imageCache.set(o.data,image)}if(image.complete&&image.naturalWidth)ctx.drawImage(image,o.x,o.y,o.width,o.height)}for(const o of objects)if(o.type==='area'){const area=areaOf(objects.find(p=>p.id===o.polygon));if(!area)continue;ctx.save();ctx.translate(area.x,area.y);ctx.scale(1/zoom,1/zoom);ctx.font='12px DM Sans, sans-serif';ctx.fillStyle='#344e55';ctx.fillText(area.value.toFixed(2),8,-8);ctx.restore()}for(const o of objects)if(['text','comment','angle','number','expression'].includes(o.type)){ctx.save();let x=o.x,y=o.y,text=o.text;if(o.type==='number')text=o.name+' = '+o.value;if(o.type==='expression'){const vars=expressionValues();try{text=o.name+' = '+DynaExpressions.evaluate(o.expression,vars).toFixed(3)}catch(e){text=o.name+' = undefined'}}if(o.type==='angle'){const [a,b,c]=[o.a,o.b,o.c].map(id=>objects.find(p=>p.id===id));if(!a||!b||!c||a.invalid||b.invalid||c.invalid){ctx.restore();continue}x=b.x;y=b.y;const u=Math.atan2(a.y-b.y,a.x-b.x),v=Math.atan2(c.y-b.y,c.x-b.x);let delta=(v-u+2*Math.PI)%(2*Math.PI);if(delta>Math.PI)delta-=2*Math.PI;const d=Math.abs(delta);ctx.beginPath();ctx.arc(b.x,b.y,24/zoom,u,u+delta,delta<0);ctx.strokeStyle='#d18b55';ctx.lineWidth=1.4/zoom;ctx.stroke();text=(d*180/Math.PI).toFixed(1)+'°'}ctx.translate(x,y);ctx.scale(1/zoom,1/zoom);ctx.font='12px DM Sans, sans-serif';ctx.fillStyle='#344e55';String(text).split('\n').forEach((line,i)=>ctx.fillText(line,8,-8+i*15));ctx.restore()}for(const q of intersectionsPreview){ctx.beginPath();ctx.arc(q.x,q.y,6/zoom,0,Math.PI*2);ctx.fillStyle='#fff';ctx.fill();ctx.strokeStyle='#d18b55';ctx.lineWidth=2/zoom;ctx.stroke();ctx.beginPath();ctx.arc(q.x,q.y,1.8/zoom,0,Math.PI*2);ctx.fillStyle='#d18b55';ctx.fill()}for(const o of objects)if(o.type==='point'&&!o.hidden)drawPoint(o);if(tool==='point'&&hoverPoint){ctx.beginPath();ctx.arc(snap?Math.round(hoverPoint.x/40)*40:hoverPoint.x,snap?Math.round(hoverPoint.y/40)*40:hoverPoint.y,5/zoom,0,Math.PI*2);ctx.fillStyle='#287d7240';ctx.fill();ctx.strokeStyle=colors.point;ctx.lineWidth=1.5/zoom;ctx.stroke()}ctx.restore();renderList()}
-  function visibleLine(a,b,ray=false){const left=(-canvas.clientWidth/2-pan.x)/zoom,right=(canvas.clientWidth/2-pan.x)/zoom,top=(-canvas.clientHeight/2-pan.y)/zoom,bottom=(canvas.clientHeight/2-pan.y)/zoom,dx=b.x-a.x,dy=b.y-a.y;let lo=ray?0:-Infinity,hi=Infinity;if(Math.abs(dx)<1e-15){if(a.x<left||a.x>right)return null}else{const x1=(left-a.x)/dx,x2=(right-a.x)/dx;lo=Math.max(lo,Math.min(x1,x2));hi=Math.min(hi,Math.max(x1,x2))}if(Math.abs(dy)<1e-15){if(a.y<top||a.y>bottom)return null}else{const y1=(top-a.y)/dy,y2=(bottom-a.y)/dy;lo=Math.max(lo,Math.min(y1,y2));hi=Math.min(hi,Math.max(y1,y2))}return Number.isFinite(lo)&&Number.isFinite(hi)&&lo<=hi?[{x:a.x+lo*dx,y:a.y+lo*dy},{x:a.x+hi*dx,y:a.y+hi*dy}]:null}
-  function drawShape(o){if(o.mappedDomain){drawParametric(o,o.id===(typeof hover==='object'?hover?.id:hover));return}if(o.inverseDomain){drawInverseDomain(o,o.id===(typeof hover==='object'?hover?.id:hover));return}if(o.type==='ellipse'||o.type==='ellipsearc'){const a=objects.find(p=>p.id===o.a),b=objects.find(p=>p.id===o.b),c=objects.find(p=>p.id===o.c);if(!a||!b||!c||a.invalid||b.invalid||c.invalid)return;ctx.save();ctx.translate(a.x,a.y);ctx.transform(b.x-a.x,b.y-a.y,c.x-a.x,c.y-a.y,0,0);ctx.beginPath();if(o.type==='ellipsearc'){const end=objects.find(p=>p.id===o.d),ux=b.x-a.x,uy=b.y-a.y,vx=c.x-a.x,vy=c.y-a.y,det=ux*vy-uy*vx;if(!end||end.invalid||Math.abs(det)<1e-12){ctx.restore();return}const x=end.x-a.x,y=end.y-a.y,angle=Math.atan2((ux*y-uy*x)/det,(x*vy-y*vx)/det);ctx.arc(0,0,1,0,angle,!!o.anticlockwise)}else ctx.arc(0,0,1,0,2*Math.PI);ctx.restore();ctx.strokeStyle=o.id===(typeof hover==='object'?hover?.id:hover)?'#d18b55':'#60808a';ctx.lineWidth=1.7/zoom;ctx.stroke();return}if(o.type==='polygon'){const pts=o.points.map(id=>objects.find(p=>p.id===id));if(pts.some(p=>!p||p.invalid))return;ctx.beginPath();ctx.moveTo(pts[0].x,pts[0].y);for(const p of pts.slice(1))ctx.lineTo(p.x,p.y);ctx.closePath();ctx.fillStyle='#287d7218';ctx.fill();ctx.strokeStyle=o.id===(typeof hover==='object'?hover?.id:hover)?'#d18b55':'#597c82';ctx.lineWidth=1.7/zoom;ctx.stroke();return}let a=objects.find(p=>p.id===o.a),b=objects.find(p=>p.id===o.b);if(!a||!b||a.invalid||b.invalid||['distance','angle','text'].includes(o.type))return;const hot=o.id===(typeof hover==='object'?hover?.id:hover);ctx.strokeStyle=hot?'#d18b55':colors[o.type];ctx.lineWidth=(hot?3:1.7)/zoom;ctx.beginPath();if(o.type==='arc'){const c=objects.find(p=>p.id===o.c);if(!c||c.invalid)return;ctx.arc(a.x,a.y,Math.hypot(a.x-b.x,a.y-b.y),Math.atan2(b.y-a.y,b.x-a.x),Math.atan2(c.y-a.y,c.x-a.x),!!o.anticlockwise)}else if(o.type==='circle'){ctx.arc(a.x,a.y,Math.hypot(a.x-b.x,a.y-b.y),0,Math.PI*2)}else if(o.type==='line'||o.type==='ray'){const points=visibleLine(a,b,o.type==='ray');if(points){ctx.moveTo(points[0].x,points[0].y);ctx.lineTo(points[1].x,points[1].y)}}else if(o.type==='vector'){const dx=b.x-a.x,dy=b.y-a.y,len=Math.hypot(dx,dy),head=Math.min(12/zoom,len/2);ctx.moveTo(a.x,a.y);ctx.lineTo(b.x,b.y);if(len){ctx.moveTo(b.x-head*(dx/len+dy/len*.5),b.y-head*(dy/len-dx/len*.5));ctx.lineTo(b.x,b.y);ctx.lineTo(b.x-head*(dx/len-dy/len*.5),b.y-head*(dy/len+dx/len*.5))}}else{ctx.moveTo(a.x,a.y);ctx.lineTo(b.x,b.y)}ctx.stroke()}
-  function drawPoint(o){if(o.invalid)return;const hot=o.id===hover;ctx.beginPath();ctx.arc(o.x,o.y,(o.id===selected?5:hot?6:4)/zoom,0,Math.PI*2);ctx.fillStyle=hot?'#e7a36b':o.id===selected?'#e7a36b':colors.point;ctx.fill();ctx.strokeStyle='#fff';ctx.lineWidth=1.5/zoom;ctx.stroke();ctx.save();ctx.translate(o.x,o.y);ctx.scale(1/zoom,1/zoom);ctx.font='11px DM Sans, sans-serif';ctx.fillStyle='#53666c';ctx.fillText(o.label,8,-8);ctx.restore()}
-  function renderList(){$('#objectCount').textContent=objects.filter(o=>!o.hidden).length;const list=$('#objectList');if(!objects.length){list.innerHTML='<div class="empty">Your construction objects will appear here.</div>';$('#inspectContent').className='inspect-empty';$('#inspectContent').textContent='Select an object to see its details.';return}list.innerHTML=objects.filter(o=>!o.hidden).slice().reverse().map(o=>`<div class="object-row ${selected===o.id?'selected':''}" data-id="${escapeText(o.id)}"><span class="object-icon">${o.type==='point'?'•':o.type==='circle'?'◯':o.type==='line'?'╱':'／'}</span><span>${escapeText(o.label)}</span><span class="object-sub">${escapeText(o.type)}</span></div>`).join('');all('.object-row').forEach(row=>row.onclick=()=>{selected=+row.dataset.id;draw()});const o=objects.find(x=>x.id===selected), box=$('#inspectContent');if(!o){box.className='inspect-empty';box.textContent='Select an object to see its details.';return}box.className='inspect-grid';const label=id=>escapeText(objects.find(x=>x.id===id)?.label||'—');let details='';if(o.type==='point')details=`<span>x</span><strong>${o.x.toFixed(2)}</strong><span>y</span><strong>${displayY(o.y).toFixed(2)}</strong><span>Constraint</span><strong>${escapeText(o.dependency?.type||'free')}</strong><span>Fixed</span><strong>${o.fixed?'Yes':'No'}</strong>`;else if(o.type==='polygon')details=`<span>Vertices</span><strong>${o.points.map(label).join(', ')}</strong>`;else if(o.type==='number')details=`<span>Value</span><strong>${o.value}</strong>`;else if(o.type==='expression')details=`<span>Expression</span><strong>${escapeText(o.expression)}</strong>`;else if(o.type==='text'||o.type==='comment')details=`<span>Text</span><strong>${escapeText(o.text)}</strong>`;else if(o.type==='image')details=`<span>Size</span><strong>${escapeText(o.width)} × ${escapeText(o.height)}</strong>`;else if(o.type==='length')details=`<span>Object</span><strong>${label(o.shape)}</strong>`;else if(o.type==='area')details=`<span>Object</span><strong>${label(o.polygon)}</strong>`;else if(o.type==='angle')details=`<span>Points</span><strong>${[o.a,o.b,o.c].map(label).join(', ')}</strong>`;else if(o.a!=null&&o.b!=null)details=`<span>Points</span><strong>${label(o.a)}, ${label(o.b)}</strong>`;box.innerHTML=`<span>Type</span><strong>${escapeText(o.type)}</strong>${details}`}
-  function addPoint(p,dependency=null){const n=objects.filter(o=>o.type==='point'&&!o.hidden).length;objects.push({id:newId(),type:'point',label:String.fromCharCode(65+n%26)+(n>=26?Math.floor(n/26):''),x:p.x,y:p.y,...(dependency?{dependency}:{})});draw()}
-  function pointDependencies(o){const d=o.dependency;if(!d)return null;return d.points?.map(id=>objects.find(p=>p.id===id))||null}
-  function nearest(p){let best=null,d=12/zoom;for(const o of objects)if(o.type==='point'&&!o.hidden&&!o.invalid){let q=Math.hypot(o.x-p.x,o.y-p.y);if(q<d){best=o;d=q}}return best}
-  function pickAnnotation(p){for(const o of [...objects].reverse())if(['text','comment','number','expression','image'].includes(o.type)){const width=o.type==='image'?o.width:Math.max(45,String(o.text||o.name||'').length*8+80)/zoom,height=o.type==='image'?o.height:(18+15*((o.text||'').split('\n').length-1))/zoom;if(p.x>=o.x&&p.x<=o.x+width&&p.y>=o.y-(o.type==='image'?0:20/zoom)&&p.y<=o.y+height)return o}return null}
-  const constrainable=['line','segment','ray','vector','circle','arc','ellipse','ellipsearc','polygon','inverseCurve','mappedCurve'];
-  function shapePoint(shape,t){if(shape.mappedDomain){const src=objects.find(o=>o.id===shape.mappedDomain.source);return src?mapCoordinates(shapePoint(src,t),shape.mappedDomain.spec):null}if(shape.inverseDomain){const src=objects.find(o=>o.id===shape.inverseDomain.source),circle=objects.find(o=>o.id===shape.inverseDomain.circle);return src&&circle?invertCoords(shapePoint(src,t),circle):null}if(shape.type==='polygon'){const pts=shape.points.map(id=>objects.find(o=>o.id===id));if(!pts.length||pts.some(p=>!p||p.invalid))return null;const i=Math.min(pts.length-1,Math.max(0,Math.floor(t))),f=Math.max(0,Math.min(1,t-i)),a=pts[i],b=pts[(i+1)%pts.length];return {x:a.x+f*(b.x-a.x),y:a.y+f*(b.y-a.y)}}const a=objects.find(o=>o.id===shape.a),b=objects.find(o=>o.id===shape.b),c=objects.find(o=>o.id===shape.c);if(!a||!b||a.invalid||b.invalid||['arc','ellipse','ellipsearc'].includes(shape.type)&&(!c||c.invalid))return null;if(shape.type==='circle')return {x:a.x+Math.hypot(b.x-a.x,b.y-a.y)*Math.cos(t),y:a.y+Math.hypot(b.x-a.x,b.y-a.y)*Math.sin(t)};if(shape.type==='ellipse'||shape.type==='ellipsearc'){let angle=t;if(shape.type==='ellipsearc'){const end=objects.find(o=>o.id===shape.d),ux=b.x-a.x,uy=b.y-a.y,vx=c.x-a.x,vy=c.y-a.y,det=ux*vy-uy*vx;if(!end||end.invalid||Math.abs(det)<1e-12)return null;const x=end.x-a.x,y=end.y-a.y,mod=v=>(v%(2*Math.PI)+2*Math.PI)%(2*Math.PI),finish=Math.atan2((ux*y-uy*x)/det,(x*vy-y*vx)/det);angle=(shape.anticlockwise?-mod(-finish):mod(finish))*t}return {x:a.x+(b.x-a.x)*Math.cos(angle)+(c.x-a.x)*Math.sin(angle),y:a.y+(b.y-a.y)*Math.cos(angle)+(c.y-a.y)*Math.sin(angle)}};if(shape.type==='arc'){const mod=v=>(v%(2*Math.PI)+2*Math.PI)%(2*Math.PI),start=Math.atan2(b.y-a.y,b.x-a.x),end=Math.atan2(c.y-a.y,c.x-a.x),sweep=shape.anticlockwise?-mod(start-end):mod(end-start),angle=start+sweep*t,r=Math.hypot(b.x-a.x,b.y-a.y);return {x:a.x+r*Math.cos(angle),y:a.y+r*Math.sin(angle)}}return {x:a.x+t*(b.x-a.x),y:a.y+t*(b.y-a.y)}}
-  function shapeParameter(shape,p){if(shape.mappedDomain){const src=objects.find(o=>o.id===shape.mappedDomain.source),q=mapCoordinates(p,shape.mappedDomain.spec,true);return src&&q?shapeParameter(src,q):null}if(shape.inverseDomain){const src=objects.find(o=>o.id===shape.inverseDomain.source),circle=objects.find(o=>o.id===shape.inverseDomain.circle),q=invertCoords(p,circle);return src&&q?shapeParameter(src,q):null}if(shape.type==='polygon'){const pts=shape.points.map(id=>objects.find(o=>o.id===id));if(pts.length<2||pts.some(q=>!q||q.invalid))return null;let best=null,distance=Infinity;for(let i=0;i<pts.length;i++){const a=pts[i],b=pts[(i+1)%pts.length],dx=b.x-a.x,dy=b.y-a.y,len=dx*dx+dy*dy;if(!len)continue;const t=Math.max(0,Math.min(1,((p.x-a.x)*dx+(p.y-a.y)*dy)/len)),d=Math.hypot(p.x-a.x-t*dx,p.y-a.y-t*dy);if(d<distance){distance=d;best=i+t}}return best}const a=objects.find(o=>o.id===shape.a),b=objects.find(o=>o.id===shape.b),c=objects.find(o=>o.id===shape.c);if(!a||!b)return null;const dx=b.x-a.x,dy=b.y-a.y,len=dx*dx+dy*dy;if(len<1e-12)return null;if(shape.type==='circle')return Math.atan2(p.y-a.y,p.x-a.x);if(shape.type==='ellipse'||shape.type==='ellipsearc'){if(!c)return null;const vx=c.x-a.x,vy=c.y-a.y,det=dx*vy-dy*vx;if(Math.abs(det)<1e-12)return null;const x=p.x-a.x,y=p.y-a.y;const angle=Math.atan2((dx*y-dy*x)/det,(x*vy-y*vx)/det);if(shape.type==='ellipse')return angle;const end=objects.find(o=>o.id===shape.d);if(!end)return null;const ex=end.x-a.x,ey=end.y-a.y,finish=Math.atan2((dx*ey-dy*ex)/det,(ex*vy-ey*vx)/det),mod=v=>(v%(2*Math.PI)+2*Math.PI)%(2*Math.PI),sweep=shape.anticlockwise?mod(-finish):mod(finish),offset=shape.anticlockwise?mod(-angle):mod(angle);if(!sweep)return 0;if(offset<=sweep)return offset/sweep;return offset-sweep<2*Math.PI-offset?1:0}if(shape.type==='arc'){if(!c)return null;const mod=v=>(v%(2*Math.PI)+2*Math.PI)%(2*Math.PI),start=Math.atan2(dy,dx),end=Math.atan2(c.y-a.y,c.x-a.x),angle=Math.atan2(p.y-a.y,p.x-a.x),sweep=shape.anticlockwise?mod(start-end):mod(end-start),offset=shape.anticlockwise?mod(start-angle):mod(angle-start);if(!sweep)return 0;if(offset<=sweep)return offset/sweep;return mod(offset-sweep)<mod(2*Math.PI-offset)?1:0}let t=((p.x-a.x)*dx+(p.y-a.y)*dy)/len;if(['segment','vector'].includes(shape.type))t=Math.max(0,Math.min(1,t));if(shape.type==='ray')t=Math.max(0,t);return t}
-  function shapeContains(o,p){if(o.mappedDomain){const src=objects.find(x=>x.id===o.mappedDomain.source),q=mapCoordinates(p,o.mappedDomain.spec,true);return !!(src&&q&&shapeContains(src,q))}if(o.inverseDomain){const src=objects.find(x=>x.id===o.inverseDomain.source),circle=objects.find(x=>x.id===o.inverseDomain.circle),q=invertCoords(p,circle);return !!(src&&q&&shapeContains(src,q))}if(o.type==='circle'||o.type==='line'||o.type==='ellipse')return true;if(o.type==='ellipsearc'){const a=objects.find(x=>x.id===o.a),b=objects.find(x=>x.id===o.b),c=objects.find(x=>x.id===o.c),d=objects.find(x=>x.id===o.d);if(!a||!b||!c||!d||a.invalid||b.invalid||c.invalid||d.invalid)return false;const ux=b.x-a.x,uy=b.y-a.y,vx=c.x-a.x,vy=c.y-a.y,det=ux*vy-uy*vx;if(Math.abs(det)<1e-12)return false;const angle=q=>Math.atan2((ux*(q.y-a.y)-uy*(q.x-a.x))/det,((q.x-a.x)*vy-(q.y-a.y)*vx)/det),mod=v=>(v%(2*Math.PI)+2*Math.PI)%(2*Math.PI),at=angle(p),end=angle(d);return o.anticlockwise?mod(-at)<=mod(-end)+1e-9:mod(at)<=mod(end)+1e-9}if(o.type==='arc'){const a=objects.find(x=>x.id===o.a),b=objects.find(x=>x.id===o.b),c=objects.find(x=>x.id===o.c);if(!a||!b||!c||a.invalid||b.invalid||c.invalid)return false;const mod=t=>(t%(2*Math.PI)+2*Math.PI)%(2*Math.PI),start=Math.atan2(b.y-a.y,b.x-a.x),end=mod(Math.atan2(c.y-a.y,c.x-a.x)-start),at=mod(Math.atan2(p.y-a.y,p.x-a.x)-start);return o.anticlockwise?mod(-at)<=mod(-end)+1e-9:at<=end+1e-9}const a=objects.find(x=>x.id===o.a),b=objects.find(x=>x.id===o.b);if(!a||!b)return false;const dx=b.x-a.x,dy=b.y-a.y,len=dx*dx+dy*dy;if(len<1e-16)return false;const t=((p.x-a.x)*dx+(p.y-a.y)*dy)/len;return t>=-1e-9&&(!['segment','vector'].includes(o.type)||t<=1+1e-9)}
-  function pickShape(p){for(const o of [...objects].reverse())if(!o.hidden&&!['point','distance','length','angle','text','comment','area','image','number','expression'].includes(o.type)){if(o.type==='mappedCurve'){let prev=null;for(let i=0;i<=512;i++){const q=parametricPosition(o,i/512);if(q&&prev){const dx=q.x-prev.x,dy=q.y-prev.y,len=dx*dx+dy*dy;if(len){const u=Math.max(0,Math.min(1,((p.x-prev.x)*dx+(p.y-prev.y)*dy)/len));if(Math.hypot(p.x-prev.x-u*dx,p.y-prev.y-u*dy)<9/zoom)return o}}prev=q}continue}if(o.type==='inverseCurve'){const source=objects.find(x=>x.id===o.inverseDomain.source),circle=objects.find(x=>x.id===o.inverseDomain.circle);if(!source||!circle)continue;let prev=null;for(let i=0;i<=512;i++){const q=parametricPosition(o,i/512);if(q&&prev){const dx=q.x-prev.x,dy=q.y-prev.y,len=dx*dx+dy*dy;if(len){const u=Math.max(0,Math.min(1,((p.x-prev.x)*dx+(p.y-prev.y)*dy)/len));if(Math.hypot(p.x-prev.x-u*dx,p.y-prev.y-u*dy)<9/zoom)return o}}prev=q}continue}if(o.type==='ellipse'||o.type==='ellipsearc'){const a=objects.find(x=>x.id===o.a),b=objects.find(x=>x.id===o.b),c=objects.find(x=>x.id===o.c);if(!a||!b||!c||a.invalid||b.invalid||c.invalid)continue;const ux=b.x-a.x,uy=b.y-a.y,vx=c.x-a.x,vy=c.y-a.y,det=ux*vy-uy*vx;if(Math.abs(det)<1e-9)continue;const x=p.x-a.x,y=p.y-a.y,t=(x*vy-y*vx)/det,u=(ux*y-uy*x)/det;if(Math.abs(Math.hypot(t,u)-1)*Math.min(Math.hypot(ux,uy),Math.hypot(vx,vy))<9/zoom){if(o.type==='ellipse')return o;const end=objects.find(x=>x.id===o.d);if(!end)continue;const mod=v=>(v%(2*Math.PI)+2*Math.PI)%(2*Math.PI),x=end.x-a.x,y=end.y-a.y,finish=Math.atan2((ux*y-uy*x)/det,(x*vy-y*vx)/det),angle=Math.atan2(u,t);if(o.anticlockwise?mod(-angle)<=mod(-finish)+1e-9:mod(angle)<=mod(finish)+1e-9)return o}continue}if(o.type==='polygon'){const pts=o.points.map(id=>objects.find(x=>x.id===id));if(pts.some(x=>!x||x.invalid))continue;for(let i=0;i<pts.length;i++){const a=pts[i],b=pts[(i+1)%pts.length],dx=b.x-a.x,dy=b.y-a.y,den=dx*dx+dy*dy;if(!den)continue;const t=Math.max(0,Math.min(1,((p.x-a.x)*dx+(p.y-a.y)*dy)/den));if(Math.hypot(p.x-a.x-t*dx,p.y-a.y-t*dy)<9/zoom)return o}continue}const a=objects.find(x=>x.id===o.a),b=objects.find(x=>x.id===o.b);if(!a||!b||a.invalid||b.invalid||!shapeContains(o,p))continue;let d=['circle','arc'].includes(o.type)?Math.abs(Math.hypot(p.x-a.x,p.y-a.y)-Math.hypot(a.x-b.x,a.y-b.y)):Math.abs((b.y-a.y)*p.x-(b.x-a.x)*p.y+b.x*a.y-b.y*a.x)/Math.hypot(b.x-a.x,b.y-a.y);if(d<9/zoom)return o}return null}
-  function lineOverlap(first,second){if(first.inverseDomain||second.inverseDomain||!['line','ray','segment','vector'].includes(first.type)||!['line','ray','segment','vector'].includes(second.type))return null;const a=objects.find(o=>o.id===first.a),b=objects.find(o=>o.id===first.b),c=objects.find(o=>o.id===second.a),d=objects.find(o=>o.id===second.b);if(!a||!b||!c||!d||a.invalid||b.invalid||c.invalid||d.invalid)return null;const dx=b.x-a.x,dy=b.y-a.y,ex=d.x-c.x,ey=d.y-c.y,len=dx*dx+dy*dy,other=ex*ex+ey*ey;if(len<1e-20||other<1e-20||Math.abs(dx*ey-dy*ex)>1e-10*Math.sqrt(len*other)||Math.abs((c.x-a.x)*dy-(c.y-a.y)*dx)>1e-10*Math.sqrt(len)*Math.max(1,Math.hypot(c.x-a.x,c.y-a.y)))return null;const start=((c.x-a.x)*dx+(c.y-a.y)*dy)/len,end=((d.x-a.x)*dx+(d.y-a.y)*dy)/len,firstRange=first.type==='line'?[-Infinity,Infinity]:first.type==='ray'?[0,Infinity]:[0,1],secondRange=second.type==='line'?[-Infinity,Infinity]:second.type==='ray'?(end>=start?[start,Infinity]:[-Infinity,start]):[Math.min(start,end),Math.max(start,end)];return {lo:Math.max(firstRange[0],secondRange[0]),hi:Math.min(firstRange[1],secondRange[1]),a,dx,dy}}
-  function overlapStatus(a,b){const line=lineOverlap(a,b);if(line&&line.hi-line.lo>1e-9)return true;if(a.type==='circle'&&b.type==='circle'&&!a.inverseDomain&&!b.inverseDomain){const A=objects.find(o=>o.id===a.a),B=objects.find(o=>o.id===a.b),C=objects.find(o=>o.id===b.a),D=objects.find(o=>o.id===b.b);if(!A||!B||!C||!D||A.invalid||B.invalid||C.invalid||D.invalid)return false;const r=Math.hypot(B.x-A.x,B.y-A.y),s=Math.hypot(D.x-C.x,D.y-C.y),scale=Math.max(1,r,s);return Math.hypot(A.x-C.x,A.y-C.y)<1e-10*scale&&Math.abs(r-s)<1e-10*scale}return false}
-  function supportsIntersection(a,b){return DynaRational.canIntersect(a,b,id=>objects.find(o=>o.id===id))}
-
-  function previewIntersections(first,second){if(previewCache&&previewCache.first===first.id&&previewCache.second===second.id)return previewCache.points;const points=intersections(first,second);previewCache={first:first.id,second:second.id,points};return points}
-  function intersections(o1,o2){return rawIntersections(o1,o2).filter(p=>shapeContains(o1,p)&&shapeContains(o2,p))}
-  function describeConic(o){const c=objects.find(p=>p.id===o.a),edge=objects.find(p=>p.id===o.b),v=objects.find(p=>p.id===o.c);if(!c||!edge||c.invalid||edge.invalid)return null;if(['circle','arc'].includes(o.type)){const r=Math.hypot(edge.x-c.x,edge.y-c.y);return {center:c,u:{x:r,y:0},v:{x:0,y:r}}}if(!v||v.invalid)return null;return {center:c,u:{x:edge.x-c.x,y:edge.y-c.y},v:{x:v.x-c.x,y:v.y-c.y}}}
-  function inverseSupportingCurve(shape,circle){const a=objects.find(o=>o.id===shape.a),b=objects.find(o=>o.id===shape.b),c=objects.find(o=>o.id===circle.a),r=objects.find(o=>o.id===circle.b);if(!a||!b||!c||!r||a.invalid||b.invalid||c.invalid||r.invalid)return null;const k=(r.x-c.x)**2+(r.y-c.y)**2;if(k<1e-20)return null;let center,radius;if(['circle','arc'].includes(shape.type)){const dx=a.x-c.x,dy=a.y-c.y,rr=(b.x-a.x)**2+(b.y-a.y)**2,dist=dx*dx+dy*dy,d=dist-rr;if(Math.abs(d)<1e-9){if(!dist)return null;const p={x:c.x+k*dx/(2*dist),y:c.y+k*dy/(2*dist)};return {line:[p,{x:p.x-dy,y:p.y+dx}]}}center={x:c.x+k*dx/d,y:c.y+k*dy/d};radius=Math.abs(k*Math.sqrt(rr)/d)}else{const dx=b.x-a.x,dy=b.y-a.y,len=dx*dx+dy*dy;if(!len)return null;const t=((c.x-a.x)*dx+(c.y-a.y)*dy)/len,fx=a.x+t*dx-c.x,fy=a.y+t*dy-c.y,dist=fx*fx+fy*fy;if(dist<1e-12)return {line:[a,b]};center={x:c.x+k*fx/(2*dist),y:c.y+k*fy/(2*dist)};radius=k/(2*Math.sqrt(dist))}return {conic:{center,u:{x:radius,y:0},v:{x:0,y:radius}}}}
-  function rawIntersections(o1,o2){
-    if(o1.type==='mappedCurve'||o2.type==='mappedCurve'){if(o1.type==='mappedCurve'&&o2.type==='mappedCurve'){if(JSON.stringify(o1.mappedDomain.spec)!==JSON.stringify(o2.mappedDomain.spec))return DynaRational.intersect(o1,o2,id=>objects.find(o=>o.id===id),mapCoordinates)||[];const a=objects.find(o=>o.id===o1.mappedDomain.source),b=objects.find(o=>o.id===o2.mappedDomain.source);return a&&b?rawIntersections(a,b).map(p=>mapCoordinates(p,o1.mappedDomain.spec)).filter(Boolean):[]}const mapped=o1.type==='mappedCurve'?o1:o2,other=o1.type==='mappedCurve'?o2:o1;if(!['line','segment','ray','vector','circle','arc','ellipse','ellipsearc'].includes(other.type))return DynaRational.intersect(o1,o2,id=>objects.find(o=>o.id===id),mapCoordinates)||[];const spec=mapped.mappedDomain.spec,isConic=['circle','arc','ellipse','ellipsearc'].includes(other.type),source=objects.find(o=>o.id===mapped.mappedDomain.source),a=objects.find(o=>o.id===other.a),b=objects.find(o=>o.id===other.b),c=objects.find(o=>o.id===other.c);if(!source||!a||!b)return [];const third=['circle','arc'].includes(other.type)?{x:a.x-(b.y-a.y),y:a.y+(b.x-a.x)}:c,p=mapCoordinates(a,spec,true),q=mapCoordinates(b,spec,true),r=isConic&&third?mapCoordinates(third,spec,true):null;if(!p||!q||(isConic&&!r))return [];const aid=Symbol('a'),bid=Symbol('b'),cid=Symbol('c'),temp=[{id:aid,type:'point',x:p.x,y:p.y},{id:bid,type:'point',x:q.x,y:q.y}];if(isConic)temp.push({id:cid,type:'point',x:r.x,y:r.y});objects.push(...temp);try{return rawIntersections(source,{type:isConic?'ellipse':'line',a:aid,b:bid,c:cid}).map(x=>mapCoordinates(x,spec)).filter(Boolean)}finally{objects.splice(objects.length-temp.length,temp.length)}}
-
-    function collapsedInverse(o){if(o.type!=='inverseCurve')return o;const parent=objects.find(p=>p.id===o.inverseDomain.source);return parent?.type==='inverseCurve'&&parent.inverseDomain.circle===o.inverseDomain.circle?objects.find(p=>p.id===parent.inverseDomain.source)||o:o}
-    const collapsed1=collapsedInverse(o1),collapsed2=collapsedInverse(o2);if(collapsed1!==o1||collapsed2!==o2)return rawIntersections(collapsed1,collapsed2);
-    if(o1.type==='inverseCurve'||o2.type==='inverseCurve'){if(o1.type==='inverseCurve'&&o2.type==='inverseCurve'){if(o1.inverseDomain.circle!==o2.inverseDomain.circle)return DynaRational.intersect(o1,o2,id=>objects.find(o=>o.id===id),mapCoordinates)||[];const a=objects.find(o=>o.id===o1.inverseDomain.source),b=objects.find(o=>o.id===o2.inverseDomain.source),circle=objects.find(o=>o.id===o1.inverseDomain.circle),first=a&&describeConic(a),second=b&&describeConic(b);return first&&second&&circle?DynaGeometry.intersectConics(first,second).map(p=>invertCoords(p,circle)).filter(Boolean):(DynaRational.intersect(o1,o2,id=>objects.find(o=>o.id===id),mapCoordinates)||[])}const inverse=o1.type==='inverseCurve'?o1:o2,other=o1.type==='inverseCurve'?o2:o1;if(!['line','segment','ray','vector','circle','arc','ellipse','ellipsearc'].includes(other.type))return [];const source=objects.find(o=>o.id===inverse.inverseDomain.source),circle=objects.find(o=>o.id===inverse.inverseDomain.circle),base=source&&describeConic(source);if(!base||!circle)return DynaRational.intersect(o1,o2,id=>objects.find(o=>o.id===id),mapCoordinates)||[];if(['ellipse','ellipsearc'].includes(other.type)){const target=describeConic(other),center=objects.find(o=>o.id===circle.a),edge=objects.find(o=>o.id===circle.b);return target&&center&&edge?DynaGeometry.intersectInvertedConic(base,{center,radius:Math.hypot(edge.x-center.x,edge.y-center.y)},target):[]}const mapped=inverseSupportingCurve(other,circle);if(!mapped)return [];const points=mapped.line?DynaGeometry.intersectConicLine(base,...mapped.line):DynaGeometry.intersectConics(base,mapped.conic);return points.map(p=>invertCoords(p,circle)).filter(Boolean)}
-    const A=objects.find(o=>o.id===o1.a),B=objects.find(o=>o.id===o1.b),C=objects.find(o=>o.id===o2.a),D=objects.find(o=>o.id===o2.b);if(!A||!B||!C||!D||A.invalid||B.invalid||C.invalid||D.invalid)return [];
-    const ellipse1=['ellipse','ellipsearc'].includes(o1.type),ellipse2=['ellipse','ellipsearc'].includes(o2.type);if(ellipse1||ellipse2){if(ellipse1&&ellipse2||['circle','arc'].includes((ellipse1?o2:o1).type)){const conic=o=>{const c=objects.find(p=>p.id===o.a),edge=objects.find(p=>p.id===o.b),v=objects.find(p=>p.id===o.c);if(!c||!edge||c.invalid||edge.invalid)return null;if(['circle','arc'].includes(o.type)){const r=Math.hypot(edge.x-c.x,edge.y-c.y);return {center:c,u:{x:r,y:0},v:{x:0,y:r}}}if(!v||v.invalid)return null;return {center:c,u:{x:edge.x-c.x,y:edge.y-c.y},v:{x:v.x-c.x,y:v.y-c.y}}};const first=conic(o1),second=conic(o2);return first&&second?DynaGeometry.intersectConics(first,second):[]}const ellipse=ellipse1?o1:o2,line=ellipse1?o2:o1,center=objects.find(o=>o.id===ellipse.a),axis1=objects.find(o=>o.id===ellipse.b),axis2=objects.find(o=>o.id===ellipse.c),p=objects.find(o=>o.id===line.a),q=objects.find(o=>o.id===line.b);if(!center||!axis1||!axis2||!p||!q||center.invalid||axis1.invalid||axis2.invalid||p.invalid||q.invalid)return [];const ux=axis1.x-center.x,uy=axis1.y-center.y,vx=axis2.x-center.x,vy=axis2.y-center.y,det=ux*vy-uy*vx;if(Math.abs(det)<1e-12)return [];const x=p.x-center.x,y=p.y-center.y,dx=q.x-p.x,dy=q.y-p.y,px=(x*vy-y*vx)/det,py=(ux*y-uy*x)/det,vpx=(dx*vy-dy*vx)/det,vpy=(ux*dy-uy*dx)/det,aa=vpx*vpx+vpy*vpy,bb=2*(px*vpx+py*vpy),cc=px*px+py*py-1,disc=bb*bb-4*aa*cc;if(aa<1e-20||disc< -1e-9)return [];const root=Math.sqrt(Math.max(0,disc)),ts=disc<1e-9?[-bb/(2*aa)]:[(-bb-root)/(2*aa),(-bb+root)/(2*aa)];return ts.map(t=>({x:p.x+t*dx,y:p.y+t*dy}))}
-    const circ1=['circle','arc'].includes(o1.type),circ2=['circle','arc'].includes(o2.type);
-    if(!circ1&&!circ2){const den=(B.x-A.x)*(D.y-C.y)-(B.y-A.y)*(D.x-C.x);const norm1=Math.hypot(B.x-A.x,B.y-A.y),norm2=Math.hypot(D.x-C.x,D.y-C.y);if(norm1<1e-12||norm2<1e-12)return [];if(Math.abs(den)<1e-12*norm1*norm2){const overlap=lineOverlap(o1,o2);if(overlap&&Number.isFinite(overlap.lo)&&Number.isFinite(overlap.hi)&&Math.abs(overlap.hi-overlap.lo)<=1e-9)return [{x:overlap.a.x+overlap.lo*overlap.dx,y:overlap.a.y+overlap.lo*overlap.dy}];return []}const t=((C.x-A.x)*(D.y-C.y)-(C.y-A.y)*(D.x-C.x))/den;return [{x:A.x+t*(B.x-A.x),y:A.y+t*(B.y-A.y)}]}
-    const circleLine=(center,radius,P,Q)=>{const dx=Q.x-P.x,dy=Q.y-P.y,fx=P.x-center.x,fy=P.y-center.y,aa=dx*dx+dy*dy;if(!aa)return [];const bb=2*(fx*dx+fy*dy),cc=fx*fx+fy*fy-radius*radius,disc=bb*bb-4*aa*cc;if(disc<-1e-9)return [];const root=Math.sqrt(Math.max(0,disc)),ts=disc<1e-9?[-bb/(2*aa)]:[(-bb-root)/(2*aa),(-bb+root)/(2*aa)];return ts.map(t=>({x:P.x+t*dx,y:P.y+t*dy}))};
-    if(circ1!==circ2){const circle=circ1?{c:A,r:Math.hypot(B.x-A.x,B.y-A.y)}:{c:C,r:Math.hypot(D.x-C.x,D.y-C.y)},P=circ1?C:A,Q=circ1?D:B;return circleLine(circle.c,circle.r,P,Q)}
-    const r0=Math.hypot(B.x-A.x,B.y-A.y),r1=Math.hypot(D.x-C.x,D.y-C.y),dx=C.x-A.x,dy=C.y-A.y,dist=Math.hypot(dx,dy);if(dist<1e-9||dist>r0+r1+1e-9||dist<Math.abs(r0-r1)-1e-9)return [];const along=(r0*r0-r1*r1+dist*dist)/(2*dist),height=Math.sqrt(Math.max(0,r0*r0-along*along)),ux=dx/dist,uy=dy/dist,base={x:A.x+along*ux,y:A.y+along*uy};return height<1e-9?[base]:[{x:base.x-height*uy,y:base.y+height*ux},{x:base.x+height*uy,y:base.y-height*ux}]
+  const canvas = document.querySelector("#board"),
+    ctx = canvas.getContext("2d");
+  const $ = (s) => document.querySelector(s),
+    all = (s) => [...document.querySelectorAll(s)];
+  const colors = {
+    point: "#287d72",
+    line: "#597c82",
+    segment: "#718b8c",
+    ray: "#597c82",
+    vector: "#597c82",
+    arc: "#60808a",
+    circle: "#60808a",
+    intersection: "#d18b55",
+  };
+  let objects = [],
+    tool = "select",
+    selected = null,
+    hover = null,
+    hoverPoint = null,
+    intersectionsPreview = [],
+    pending = [],
+    drag = null,
+    zoom = 1,
+    pan = { x: 0, y: 0 },
+    history = [],
+    future = [],
+    name = "Untitled construction",
+    dpr = 1,
+    snap = false,
+    lastTransform = null,
+    previewCache = null;
+  const imageCache = new Map();
+  let imagePosition = null, nextId = Date.now() * 1000;
+  function newId() {
+    return ++nextId;
   }
-  function invertCoords(p,circle){const c=objects.find(o=>o.id===circle?.a),edge=objects.find(o=>o.id===circle?.b);if(!p||!c||!edge||c.invalid||edge.invalid)return null;const dx=p.x-c.x,dy=p.y-c.y,d=dx*dx+dy*dy,k=(edge.x-c.x)**2+(edge.y-c.y)**2;if(d<1e-20||k<1e-20)return null;return {x:c.x+k*dx/d,y:c.y+k*dy/d}}
-  function drawInverseDomain(o,hot){drawParametric(o,hot)}
-  function mapCoordinates(p,spec,inverse=false){if(!p||!spec)return null;let x=p.x,y=p.y;const c=objects.find(o=>o.id===spec.center),from=objects.find(o=>o.id===spec.from),to=objects.find(o=>o.id===spec.to),line=objects.find(o=>o.id===spec.line),a=objects.find(o=>o.id===line?.a),b=objects.find(o=>o.id===line?.b);if(spec.kind==='affine'){const m=spec.matrix;if(inverse){const det=m[0]*m[3]-m[1]*m[2];if(!det)return null;const X=x-m[4],Y=y-m[5];x=(m[3]*X-m[1]*Y)/det;y=(-m[2]*X+m[0]*Y)/det}else{const X=m[0]*x+m[1]*y+m[4],Y=m[2]*x+m[3]*y+m[5];x=X;y=Y}}else if(spec.kind==='translate'){if(!from||!to||from.invalid||to.invalid)return null;const sign=inverse?-1:1;x+=sign*(to.x-from.x);y+=sign*(to.y-from.y)}else if(spec.kind==='reflect'){if(!a||!b||a.invalid||b.invalid)return null;const dx=b.x-a.x,dy=b.y-a.y,len=dx*dx+dy*dy;if(!len)return null;const t=((x-a.x)*dx+(y-a.y)*dy)/len;x=2*(a.x+t*dx)-x;y=2*(a.y+t*dy)-y}else{if(!c||c.invalid)return null;const dx=x-c.x,dy=y-c.y;if(spec.kind==='reflectpoint'){x=c.x-dx;y=c.y-dy}else if(spec.kind==='rotate'){const angle=(inverse?-1:1)*spec.value*Math.PI/180;x=c.x+dx*Math.cos(angle)-dy*Math.sin(angle);y=c.y+dx*Math.sin(angle)+dy*Math.cos(angle)}else if(spec.kind==='dilate'){if(!spec.value)return null;const scale=inverse?1/spec.value:spec.value;x=c.x+dx*scale;y=c.y+dy*scale}else return null}return Number.isFinite(x)&&Number.isFinite(y)?{x,y}:null}
-  function parametricRoot(shape){const seen=new Set();while(shape&&(shape.inverseDomain||shape.mappedDomain)){if(seen.has(shape.id))return null;seen.add(shape.id);shape=objects.find(o=>o.id===(shape.inverseDomain||shape.mappedDomain).source)}return shape}
-  function parametricPosition(shape,u){const root=parametricRoot(shape);if(!root)return null;const t=root.type==='ray'?(u===1?1e9:u/(1-u)):root.type==='ellipse'?2*Math.PI*u:u;return shapePoint(shape,t)}
-  function drawParametric(shape,hot){ctx.beginPath();let previous=null;const limit=4*Math.hypot(canvas.clientWidth,canvas.clientHeight)/zoom;for(let i=0;i<=512;i++){const q=parametricPosition(shape,i/512);if(!q||!Number.isFinite(q.x)||!Number.isFinite(q.y)){previous=null;continue}if(!previous||Math.hypot(q.x-previous.x,q.y-previous.y)>limit)ctx.moveTo(q.x,q.y);else ctx.lineTo(q.x,q.y);previous=q}ctx.strokeStyle=hot?'#d18b55':'#597c82';ctx.lineWidth=(hot?3:1.7)/zoom;ctx.stroke()}
-  function invertObject(source,circle){if(['ellipse','ellipsearc','inverseCurve','mappedCurve'].includes(source.type)){objects.push({id:newId(),type:'inverseCurve',label:source.label+'⁻¹',inverseDomain:{source:source.id,circle:circle.id}});return true}if(source.type==='polygon'){for(let i=0;i<source.points.length;i++){const edge={id:newId(),type:'segment',hidden:true,label:source.label+' edge '+(i+1),a:source.points[i],b:source.points[(i+1)%source.points.length]};objects.push(edge);invertObject(edge,circle)}return true}if(source.type==='point'){addPoint({x:source.x,y:source.y},{type:'inversion',source:source.id,circle:circle.id});return true}if(!['line','circle','segment','ray','vector','arc'].includes(source.type))return false;const id=newId(),a={id:newId(),type:'point',hidden:true,label:'',x:0,y:0,dependency:{type:'inverseShape',source:source.id,circle:circle.id,result:id,endpoint:false}},b={id:newId(),type:'point',hidden:true,label:'',x:0,y:0,dependency:{type:'inverseShape',source:source.id,circle:circle.id,result:id,endpoint:true}};objects.push(a,b,{id,type:'circle',label:source.label+'⁻¹',a:a.id,b:b.id,...((source.inverseDomain||['segment','ray','vector','arc'].includes(source.type))?{inverseDomain:{source:source.id,circle:circle.id}}:{})});return true}
-  function transformPoint(source,spec,hidden){const n=objects.filter(o=>o.type==='point'&&!o.hidden).length;const point={id:newId(),type:'point',label:hidden?'':String.fromCharCode(65+n%26)+(n>=26?Math.floor(n/26):''),hidden,x:source.x,y:source.y,dependency:{type:'transform',source:source.id,...spec}};objects.push(point);return point}
-  function transformObject(source,spec){if(source.inverseDomain||source.type==='inverseCurve'||source.type==='mappedCurve'){objects.push({id:newId(),type:'mappedCurve',label:source.label+'′',mappedDomain:{source:source.id,spec}});return}if(source.type==='point'){transformPoint(source,spec,false);return}let ids=source.type==='polygon'?source.points:source.type==='ellipsearc'?[source.a,source.b,source.c,source.d]:['ellipse','arc'].includes(source.type)?[source.a,source.b,source.c]:[source.a,source.b];if(['circle','arc'].includes(source.type)&&spec.kind==='affine'){const quarter={id:newId(),type:'point',hidden:true,label:'',x:0,y:0,dependency:{type:'quarter',a:source.a,b:source.b}};objects.push(quarter);updateDerivedPoints();ids=source.type==='arc'?[source.a,source.b,quarter.id,source.c]:[source.a,source.b,quarter.id]}const refs=ids.map(id=>objects.find(o=>o.id===id));if(refs.some(p=>!p||p.type!=='point'))return;const mapped=refs.map(p=>transformPoint(p,spec,true));const copy={id:newId(),type:source.type==='circle'&&spec.kind==='affine'?'ellipse':source.type==='arc'&&spec.kind==='affine'?'ellipsearc':source.type,label:source.label+'′'};if(source.type==='polygon')copy.points=mapped.map(p=>p.id);else [copy.a,copy.b,copy.c,copy.d]=mapped.map(p=>p.id);if(['arc','ellipsearc'].includes(source.type))copy.anticlockwise=source.type==='arc'&&spec.kind==='reflect'?!source.anticlockwise:!!source.anticlockwise;objects.push(copy)}
-  function parentIds(object){const dep=object.dependency||{},ids=[];for(const key of ['a','b','c','d','polygon','shape'])if(object[key]!=null)ids.push(object[key]);if(object.inverseDomain)ids.push(object.inverseDomain.source,object.inverseDomain.circle);if(object.mappedDomain){ids.push(object.mappedDomain.source);for(const key of ['center','from','to','line'])if(object.mappedDomain.spec[key]!=null)ids.push(object.mappedDomain.spec[key])}if(Array.isArray(object.points))ids.push(...object.points);for(const key of ['point','center','line','object','source','from','to','a','b','circle','curve'])if(dep[key]!=null)ids.push(dep[key]);for(const key of ['points','objects','circles'])if(Array.isArray(dep[key]))ids.push(...dep[key]);return ids}
-  function dependsOn(object,id,seen=new Set()){if(!object||seen.has(object.id))return false;if(object.id===id)return true;seen.add(object.id);return parentIds(object).some(parent=>dependsOn(objects.find(o=>o.id===parent),id,seen))}
-  function dependencyOrder(){const result=[],done=new Set(),visiting=new Set();function visit(o){if(done.has(o.id))return;if(visiting.has(o.id)){o.invalid=true;return}visiting.add(o.id);for(const id of parentIds(o)){const parent=objects.find(p=>p.id===id);if(parent)visit(parent)}visiting.delete(o.id);done.add(o.id);result.push(o)}for(const o of objects)visit(o);return result}
-  function updateDerivedPoints(){for(const point of dependencyOrder()){ if(!point.dependency)continue;const dep=point.dependency;if(dep.type==='radical'){const first=objects.find(o=>o.id===dep.circles[0]),second=objects.find(o=>o.id===dep.circles[1]),a=objects.find(o=>o.id===first?.a),b=objects.find(o=>o.id===first?.b),c=objects.find(o=>o.id===second?.a),d=objects.find(o=>o.id===second?.b);if(!a||!b||!c||!d||a.invalid||b.invalid||c.invalid||d.invalid){point.invalid=true;continue}const dx=c.x-a.x,dy=c.y-a.y,len=dx*dx+dy*dy,r=(b.x-a.x)**2+(b.y-a.y)**2,s=(d.x-c.x)**2+(d.y-c.y)**2;if(len<1e-20){point.invalid=true;continue}const t=(len+r-s)/(2*len);point.x=a.x+t*dx-(dep.direction?100*dy/Math.sqrt(len):0);point.y=a.y+t*dy+(dep.direction?100*dx/Math.sqrt(len):0);point.invalid=false;continue}if(dep.type==='curveTangent'){const p=objects.find(o=>o.id===dep.point),curve=objects.find(o=>o.id===dep.curve);if(!p||!curve||p.invalid){point.invalid=true;continue}const t=shapeParameter(curve,p),on=t===null?null:shapePoint(curve,t);if(!on||Math.hypot(p.x-on.x,p.y-on.y)>1e-5*Math.max(1,Math.hypot(p.x,p.y))){point.invalid=true;continue}const before=shapePoint(curve,t-1e-5),after=shapePoint(curve,t+1e-5);if(!before||!after){point.invalid=true;continue}let dx=after.x-before.x,dy=after.y-before.y;const len=Math.hypot(dx,dy);if(len<1e-12){point.invalid=true;continue}dx/=len;dy/=len;point.x=p.x+50*(dep.normal?-dy:dx);point.y=p.y+50*(dep.normal?dx:dy);point.invalid=false;continue}if(dep.type==='foot'){const p=objects.find(o=>o.id===dep.point),line=objects.find(o=>o.id===dep.line),a=objects.find(o=>o.id===line?.a),b=objects.find(o=>o.id===line?.b);if(!p||!a||!b||p.invalid||a.invalid||b.invalid){point.invalid=true;continue}const dx=b.x-a.x,dy=b.y-a.y,len=dx*dx+dy*dy;if(!len){point.invalid=true;continue}const t=((p.x-a.x)*dx+(p.y-a.y)*dy)/len;point.x=a.x+t*dx;point.y=a.y+t*dy;point.invalid=false;continue}if(dep.type==='inversion'){const source=objects.find(o=>o.id===dep.source),circle=objects.find(o=>o.id===dep.circle),c=objects.find(o=>o.id===circle?.a),r=objects.find(o=>o.id===circle?.b);if(!source||!c||!r||source.invalid||c.invalid||r.invalid){point.invalid=true;continue}const dx=source.x-c.x,dy=source.y-c.y,d=dx*dx+dy*dy,k=(r.x-c.x)**2+(r.y-c.y)**2;if(!d||!k){point.invalid=true;continue}point.x=c.x+k*dx/d;point.y=c.y+k*dy/d;point.invalid=false;continue}if(dep.type==='inverseShape'){const source=objects.find(o=>o.id===dep.source),circle=objects.find(o=>o.id===dep.circle),result=objects.find(o=>o.id===dep.result),a=objects.find(o=>o.id===source?.a),b=objects.find(o=>o.id===source?.b),c=objects.find(o=>o.id===circle?.a),r=objects.find(o=>o.id===circle?.b);if(!a||!b||!c||!r||!result||a.invalid||b.invalid||c.invalid||r.invalid){point.invalid=true;continue}const k=(r.x-c.x)**2+(r.y-c.y)**2;if(k<1e-12){point.invalid=true;continue}let cx,cy,ex,ey,type;if(['circle','arc'].includes(source.type)){const dx=a.x-c.x,dy=a.y-c.y,rr=(b.x-a.x)**2+(b.y-a.y)**2,d=dx*dx+dy*dy-rr;if(Math.abs(d)<1e-9){if(dx*dx+dy*dy<1e-12){point.invalid=true;continue}type='line';cx=c.x+k*dx/(2*(dx*dx+dy*dy));cy=c.y+k*dy/(2*(dx*dx+dy*dy));ex=cx-dy;ey=cy+dx}else{type='circle';cx=c.x+k*dx/d;cy=c.y+k*dy/d;ex=cx+Math.abs(k*Math.sqrt(rr)/d);ey=cy}}else if(['line','segment','ray','vector'].includes(source.type)){const dx=b.x-a.x,dy=b.y-a.y,len=dx*dx+dy*dy;if(!len){point.invalid=true;continue}const t=((c.x-a.x)*dx+(c.y-a.y)*dy)/len,fx=a.x+t*dx-c.x,fy=a.y+t*dy-c.y,d=fx*fx+fy*fy;if(d<1e-12){type='line';cx=a.x;cy=a.y;ex=b.x;ey=b.y}else{type='circle';cx=c.x+k*fx/(2*d);cy=c.y+k*fy/(2*d);ex=cx+k/(2*Math.sqrt(d));ey=cy}}else{point.invalid=true;continue}result.type=type;point.x=dep.endpoint?ex:cx;point.y=dep.endpoint?ey:cy;point.invalid=false;continue}if(dep.type==='quarter'){const a=objects.find(o=>o.id===dep.a),b=objects.find(o=>o.id===dep.b);if(!a||!b||a.invalid||b.invalid){point.invalid=true;continue}point.x=a.x-(b.y-a.y);point.y=a.y+(b.x-a.x);point.invalid=false;continue}if(dep.type==='circleline'){const p=objects.find(o=>o.id===dep.point),circle=objects.find(o=>o.id===dep.circle),center=objects.find(o=>o.id===circle?.a),edge=objects.find(o=>o.id===circle?.b);if(!p||!center||!edge||p.invalid||center.invalid||edge.invalid){point.invalid=true;continue}let dx=p.x-center.x,dy=p.y-center.y;if(['ellipse','ellipsearc'].includes(circle.type)){const other=objects.find(o=>o.id===circle.c);if(!other||other.invalid){point.invalid=true;continue}const ux=edge.x-center.x,uy=edge.y-center.y,vx=other.x-center.x,vy=other.y-center.y,det=ux*vy-uy*vx;if(Math.abs(det)<1e-12){point.invalid=true;continue}const t=(dx*vy-dy*vx)/det,u=(ux*dy-uy*dx)/det;if(Math.abs(Math.hypot(t,u)-1)>1e-6){point.invalid=true;continue}dx=(vy*t-uy*u)/det;dy=(ux*u-vx*t)/det}else{const dist=Math.hypot(dx,dy),r=Math.hypot(edge.x-center.x,edge.y-center.y);if(!dist||Math.abs(dist-r)>1e-6*Math.max(1,r)){point.invalid=true;continue}}point.x=p.x+(dep.normal?dx:-dy);point.y=p.y+(dep.normal?dy:dx);point.invalid=false;continue}if(dep.type==='polar'){const p=objects.find(o=>o.id===dep.point),conic=objects.find(o=>o.id===dep.circle),c=objects.find(o=>o.id===conic?.a),a=objects.find(o=>o.id===conic?.b),b=objects.find(o=>o.id===conic?.c);if(!p||!c||!a||p.invalid||c.invalid||a.invalid||conic.type==='ellipse'&&(!b||b.invalid)){point.invalid=true;continue}const ux=a.x-c.x,uy=a.y-c.y,vx=conic.type==='ellipse'?b.x-c.x:-uy,vy=conic.type==='ellipse'?b.y-c.y:ux,det=ux*vy-uy*vx,px=p.x-c.x,py=p.y-c.y;if(Math.abs(det)<1e-12){point.invalid=true;continue}const alpha=(px*vy-py*vx)/det,beta=(ux*py-uy*px)/det,nx=(vy*alpha-uy*beta)/det,ny=(ux*beta-vx*alpha)/det,len=nx*nx+ny*ny;if(len<1e-24){point.invalid=true;continue}point.x=c.x+nx/len-(dep.direction?100*ny/Math.sqrt(len):0);point.y=c.y+ny/len+(dep.direction?100*nx/Math.sqrt(len):0);point.invalid=false;continue}if(dep.type==='pole'){const line=objects.find(o=>o.id===dep.line),conic=objects.find(o=>o.id===dep.circle),a=objects.find(o=>o.id===line?.a),b=objects.find(o=>o.id===line?.b),c=objects.find(o=>o.id===conic?.a),u=objects.find(o=>o.id===conic?.b),v=objects.find(o=>o.id===conic?.c);if(!a||!b||!c||!u||a.invalid||b.invalid||c.invalid||u.invalid||conic.type==='ellipse'&&(!v||v.invalid)){point.invalid=true;continue}const dx=b.x-a.x,dy=b.y-a.y,nx=-dy,ny=dx,ux=u.x-c.x,uy=u.y-c.y,vx=conic.type==='ellipse'?v.x-c.x:-uy,vy=conic.type==='ellipse'?v.y-c.y:ux,h=nx*(a.x-c.x)+ny*(a.y-c.y),det=ux*vy-uy*vx;if(Math.hypot(dx,dy)<1e-12||Math.abs(det)<1e-12||Math.abs(h)<1e-12){point.invalid=true;continue}const alpha=ux*nx+uy*ny,beta=vx*nx+vy*ny;point.x=c.x+(ux*alpha+vx*beta)/h;point.y=c.y+(uy*alpha+vy*beta)/h;point.invalid=false;continue}if(dep.type==='offset'){const a=objects.find(o=>o.id===dep.center);if(!a||a.invalid){point.invalid=true;continue}point.x=a.x+dep.radius;point.y=a.y;point.invalid=false;continue}if(dep.type==='regular'){const a=objects.find(o=>o.id===dep.a),b=objects.find(o=>o.id===dep.b);if(!a||!b||a.invalid||b.invalid){point.invalid=true;continue}let x=a.x,y=a.y,dx=b.x-a.x,dy=b.y-a.y;for(let i=0;i<dep.index;i++){x+=dx;y+=dy;const angle=2*Math.PI/dep.count,tx=dx*Math.cos(angle)-dy*Math.sin(angle);dy=dx*Math.sin(angle)+dy*Math.cos(angle);dx=tx}point.x=x;point.y=y;point.invalid=false;continue}if(dep.type==='anglebisector'){const [a,b,c]=dep.points.map(id=>objects.find(o=>o.id===id));if(!a||!b||!c||a.invalid||b.invalid||c.invalid){point.invalid=true;continue}const u=Math.hypot(a.x-b.x,a.y-b.y),v=Math.hypot(c.x-b.x,c.y-b.y);if(!u||!v){point.invalid=true;continue}let x=(a.x-b.x)/u+(c.x-b.x)/v,y=(a.y-b.y)/u+(c.y-b.y)/v;if(Math.hypot(x,y)<1e-9){x=-(a.y-b.y)/u;y=(a.x-b.x)/u}point.x=b.x+x*50;point.y=b.y+y*50;point.invalid=false;continue}if(dep.type==='transform'){const src=objects.find(o=>o.id===dep.source),c=objects.find(o=>o.id===dep.center),from=objects.find(o=>o.id===dep.from),to=objects.find(o=>o.id===dep.to),line=objects.find(o=>o.id===dep.line),a=objects.find(o=>o.id===line?.a),b=objects.find(o=>o.id===line?.b);if(!src||src.invalid){point.invalid=true;continue}let x=src.x,y=src.y;if(dep.kind==='affine'){const m=dep.matrix,tx=m[0]*x+m[1]*y+m[4],ty=m[2]*x+m[3]*y+m[5];x=tx;y=ty}else if(dep.kind==='translate'){if(!from||!to||from.invalid||to.invalid){point.invalid=true;continue}x+=to.x-from.x;y+=to.y-from.y}else if(dep.kind==='reflect'){if(!a||!b||a.invalid||b.invalid){point.invalid=true;continue}const dx=b.x-a.x,dy=b.y-a.y,len=dx*dx+dy*dy;if(!len){point.invalid=true;continue}const t=((x-a.x)*dx+(y-a.y)*dy)/len;x=2*(a.x+t*dx)-x;y=2*(a.y+t*dy)-y}else{if(!c||c.invalid){point.invalid=true;continue}const dx=x-c.x,dy=y-c.y;if(dep.kind==='reflectpoint'){x=c.x-dx;y=c.y-dy}else if(dep.kind==='rotate'){const angle=dep.value*Math.PI/180;x=c.x+dx*Math.cos(angle)-dy*Math.sin(angle);y=c.y+dx*Math.sin(angle)+dy*Math.cos(angle)}else{x=c.x+dx*dep.value;y=c.y+dy*dep.value}}point.x=x;point.y=y;point.invalid=false;continue}if(dep.type==='circumcenter'){const [a,b,c]=dep.points.map(id=>objects.find(o=>o.id===id));if(!a||!b||!c||a.invalid||b.invalid||c.invalid){point.invalid=true;continue}const d=2*(a.x*(b.y-c.y)+b.x*(c.y-a.y)+c.x*(a.y-b.y));if(Math.abs(d)<1e-9){point.invalid=true;continue}const u=a.x*a.x+a.y*a.y,v=b.x*b.x+b.y*b.y,w=c.x*c.x+c.y*c.y;point.x=(u*(b.y-c.y)+v*(c.y-a.y)+w*(a.y-b.y))/d;point.y=(u*(c.x-b.x)+v*(a.x-c.x)+w*(b.x-a.x))/d;point.invalid=false;continue}if(dep.type==='bisector'){const [a,b]=dep.points.map(id=>objects.find(o=>o.id===id));if(!a||!b||a.invalid||b.invalid||Math.hypot(a.x-b.x,a.y-b.y)<1e-9){point.invalid=true;continue}point.x=(a.x+b.x)/2-(dep.direction?(b.y-a.y):0);point.y=(a.y+b.y)/2+(dep.direction?(b.x-a.x):0);point.invalid=false;continue}if(dep.type==='fixedlength'){const [a,b]=dep.points.map(id=>objects.find(o=>o.id===id));if(!a||!b||a.invalid||b.invalid){point.invalid=true;continue}const dx=b.x-a.x,dy=b.y-a.y,len=Math.hypot(dx,dy);if(len<1e-9){point.invalid=true;continue}point.x=a.x+dep.length*dx/len;point.y=a.y+dep.length*dy/len;point.invalid=false;continue}if(dep.type==='rotate'||dep.type==='dilate'){const source=objects.find(o=>o.id===dep.point),center=objects.find(o=>o.id===dep.center);if(!source||!center||source.invalid||center.invalid){point.invalid=true;continue}const dx=source.x-center.x,dy=source.y-center.y;if(dep.type==='rotate'){const a=dep.value*Math.PI/180;point.x=center.x+dx*Math.cos(a)-dy*Math.sin(a);point.y=center.y+dx*Math.sin(a)+dy*Math.cos(a)}else{point.x=center.x+dx*dep.value;point.y=center.y+dy*dep.value}point.invalid=false;continue}if(dep.type==='reflect'){const source=objects.find(o=>o.id===dep.point),line=objects.find(o=>o.id===dep.line),a=objects.find(o=>o.id===line?.a),b=objects.find(o=>o.id===line?.b);if(!source||!a||!b||source.invalid||a.invalid||b.invalid){point.invalid=true;continue}const dx=b.x-a.x,dy=b.y-a.y,len=dx*dx+dy*dy;if(!len){point.invalid=true;continue}const t=((source.x-a.x)*dx+(source.y-a.y)*dy)/len;point.x=2*(a.x+t*dx)-source.x;point.y=2*(a.y+t*dy)-source.y;point.invalid=false;continue}if(dep.type==='onshape'){const shape=objects.find(o=>o.id===dep.object),q=shape&&shapePoint(shape,dep.t);if(!q){point.invalid=true;continue}point.x=q.x;point.y=q.y;point.invalid=false;continue}if(dep.type==='direction'){const base=objects.find(o=>o.id===dep.point),line=objects.find(o=>o.id===dep.line),a=objects.find(o=>o.id===line?.a),b=objects.find(o=>o.id===line?.b);if(base&&a&&b){const dx=b.x-a.x,dy=b.y-a.y;point.x=base.x+(dep.perpendicular?-dy:dx);point.y=base.y+(dep.perpendicular?dx:dy);point.invalid=!!(base.invalid||a.invalid||b.invalid)}else point.invalid=true;continue}if(dep.type==='midpoint'){const [a,b]=pointDependencies(point)||[];if(a&&b&&!a.invalid&&!b.invalid){point.x=(a.x+b.x)/2;point.y=(a.y+b.y)/2;point.invalid=false}else point.invalid=true;continue}const [first,second]=dep.objects.map(id=>objects.find(o=>o.id===id));if(!first||!second){point.invalid=true;continue}const raw=rawIntersections(first,second);let index=dep.rawBranch??dep.branch;if(raw.length>1){let best=Number.isInteger(index)&&raw[index]?index:0,bestDistance=Math.hypot(raw[best].x-point.x,raw[best].y-point.y);for(let i=0;i<raw.length;i++){const distance=Math.hypot(raw[i].x-point.x,raw[i].y-point.y);if(distance+1e-8<bestDistance){best=i;bestDistance=distance}}index=best;dep.rawBranch=best}const q=raw[index]||(raw.length===1?raw[0]:null);if(q&&shapeContains(first,q)&&shapeContains(second,q)){point.x=q.x;point.y=q.y;point.invalid=false}else point.invalid=true}}
-  function construct(p){if(tool==='radical'){const circle=pickShape(p);if(!circle||circle.type!=='circle'||circle.inverseDomain){setStatus('Choose a circle');return}if(!pending.length){pending=[circle];setStatus('Choose the second circle');return}const first=pending[0];if(first.id===circle.id){setStatus('Choose two different circles');return}const a=objects.find(o=>o.id===first.a),c=objects.find(o=>o.id===circle.a);if(Math.hypot(c.x-a.x,c.y-a.y)<1e-10){setStatus('Concentric circles have no unique radical axis');return}saveHistory();const circles=[first.id,circle.id],p1={id:newId(),type:'point',hidden:true,label:'',x:0,y:0,dependency:{type:'radical',circles,direction:false}},p2={id:newId(),type:'point',hidden:true,label:'',x:0,y:0,dependency:{type:'radical',circles,direction:true}};objects.push(p1,p2,{id:newId(),type:'line',label:'Radical axis',a:p1.id,b:p2.id});pending=[];draw();setStatus('Radical axis created');return}if(tool==='coordinates'){const x=prompt('X coordinate',p.x.toFixed(2));if(x===null)return;const y=prompt('Y coordinate',displayY(p.y).toFixed(2));if(y===null)return;if(!x.trim()||!y.trim()||!Number.isFinite(Number(x))||!Number.isFinite(Number(y))){setStatus('Enter valid coordinates');return}saveHistory();addPoint({x:Number(x),y:-Number(y)});setStatus('Point created');return}if(tool==='length'){const shape=pickShape(p);if(!shape||!lengthOf(shape)){setStatus('Select a segment, vector, circle, arc or ellipse');return}saveHistory();objects.push({id:newId(),type:'length',label:'Length '+(objects.filter(o=>o.type==='length').length+1),shape:shape.id});draw();setStatus('Length measured');return}if(tool==='foot'){if(!pending.length){const source=nearest(p);if(!source){setStatus('Choose a point');return}pending=[source];setStatus('Choose a line');return}const line=pickShape(p),source=pending[0];if(!line||!['line','segment','ray'].includes(line.type)){setStatus('Choose a line');return}saveHistory();const n=objects.filter(o=>o.type==='point'&&!o.hidden).length,q={id:newId(),type:'point',label:String.fromCharCode(65+n%26)+(n>=26?Math.floor(n/26):''),x:0,y:0,dependency:{type:'foot',point:source.id,line:line.id}};objects.push(q,{id:newId(),type:'segment',label:'Perpendicular segment',a:source.id,b:q.id});pending=[];draw();setStatus('Perpendicular segment created');return}if(tool==='invert'){if(!pending.length){const source=nearest(p)||pickShape(p);if(!source||!['point','line','circle','segment','ray','vector','polygon','arc','ellipse','ellipsearc','inverseCurve','mappedCurve'].includes(source.type)){setStatus('Choose a point, line, or circle to invert');return}pending=[source];setStatus('Choose the inversion circle');return}const circle=pickShape(p),source=pending[0];if(!circle||circle.type!=='circle'){setStatus('Choose an inversion circle');return}saveHistory();invertObject(source,circle);lastTransform={kind:'inversion',circle:circle.id};pending=[];draw();setStatus('Inverted object created');return}if(tool==='affine'||tool==='repeatmap'){const source=nearest(p)||pickShape(p);if(!source||!['point','line','segment','ray','vector','circle','ellipse','ellipsearc','polygon','arc','inverseCurve','mappedCurve'].includes(source.type)){setStatus('Choose a point or shape');return}let spec=lastTransform;if(tool==='affine'){const raw=prompt('Matrix a,b,c,d,tx,ty: x′=a*x+b*y+tx; y′=c*x+d*y+ty','1,0,0,1,0,0');if(raw===null)return;const values=raw.split(',').map(x=>Number(x.trim()));if(values.length!==6||values.some(x=>!Number.isFinite(x))||values[0]*values[3]-values[1]*values[2]===0){setStatus('Enter six numbers and an invertible matrix');return}spec={kind:'affine',matrix:[values[0],-values[1],-values[2],values[3],values[4],-values[5]]}}if(!spec){setStatus('No previous transformation');return}if(spec.kind==='inversion'&&(!['point','line','circle','segment','ray','vector','polygon','arc','ellipse','ellipsearc','inverseCurve','mappedCurve'].includes(source.type)||!objects.find(o=>o.id===spec.circle))){setStatus('Choose a point, line or circle for inversion');return}saveHistory();if(spec.kind==='inversion')invertObject(source,objects.find(o=>o.id===spec.circle));else transformObject(source,spec);lastTransform=spec;draw();setStatus('Transformed object created');return}if(tool==='image'){imagePosition=p;$('#imageFile').click();return}if(tool==='number'||tool==='expression'){const name=prompt('Name (letters, numbers and underscores)','n'+(objects.filter(o=>o.type==='number'||o.type==='expression').length+1));if(name===null)return;if(!/^[A-Za-z_][A-Za-z_0-9]*$/.test(name)||Object.keys(expressionValues()).some(key=>key.toLowerCase()===name.toLowerCase())){setStatus('Choose a unique name');return}const raw=prompt(tool==='number'?'Numeric value':'Expression (for example 2*n1 + sin(pi/2))',tool==='number'?'1':'1');if(raw===null)return;if(tool==='number'&&(!raw.trim()||!Number.isFinite(Number(raw)))){setStatus('Enter a valid number');return}if(tool==='expression'){const vars=expressionValues();try{DynaExpressions.evaluate(raw,vars)}catch(e){setStatus(e.message);return}}saveHistory();objects.push({id:newId(),type:tool,label:name,name,x:p.x,y:p.y,...(tool==='number'?{value:Number(raw)}:{expression:raw})});draw();setStatus('Value created');return}if(['tangent','normal','polar','pole','chord'].includes(tool)){if(!pending.length){const item=['pole','chord'].includes(tool)?pickShape(p):nearest(p);if(!item||(tool==='pole'&&!['line','ray','segment'].includes(item.type))||(tool==='chord'&&item.type!=='circle')){setStatus(tool==='chord'?'Choose a circle':tool==='pole'?'Choose a line':'Choose a point');return}pending=[item];setStatus(tool==='chord'?'Choose a line':'Choose a circle');return}const first=pending[0],second=pickShape(p);if(!second||(tool==='chord'?!['line','ray','segment'].includes(second.type):['tangent','normal'].includes(tool)?!['circle','arc','ellipse','ellipsearc','inverseCurve','mappedCurve'].includes(second.type):!['circle','ellipse'].includes(second.type))){setStatus(tool==='chord'?'Choose a line':'Choose a circle');return}if(['tangent','normal'].includes(tool)){const t=shapeParameter(second,first),q=t===null?null:shapePoint(second,t);if(!q||Math.hypot(first.x-q.x,first.y-q.y)>1e-6*Math.max(1,Math.hypot(first.x,first.y))){setStatus('The point must lie on the curve');return}}if(tool==='chord'&&intersections(first,second).length<2){setStatus('The line must cross the circle twice');return}saveHistory();if(tool==='pole'){addPoint({x:0,y:0},{type:'pole',line:first.id,circle:second.id})}else if(tool==='chord'){const values=intersections(first,second);const a={id:newId(),type:'point',hidden:true,label:'',...values[0],dependency:{type:'intersection',objects:[first.id,second.id],branch:0,rawBranch:rawIntersections(first,second).findIndex(q=>Math.hypot(q.x-values[0].x,q.y-values[0].y)<1e-7)}},b={id:newId(),type:'point',hidden:true,label:'',...values[1],dependency:{type:'intersection',objects:[first.id,second.id],branch:1,rawBranch:rawIntersections(first,second).findIndex(q=>Math.hypot(q.x-values[1].x,q.y-values[1].y)<1e-7)}};objects.push(a,b,{id:newId(),type:'segment',label:'Chord',a:a.id,b:b.id})}else if(tool==='polar'){const a={id:newId(),type:'point',hidden:true,label:'',x:0,y:0,dependency:{type:'polar',point:first.id,circle:second.id,direction:false}},b={id:newId(),type:'point',hidden:true,label:'',x:0,y:0,dependency:{type:'polar',point:first.id,circle:second.id,direction:true}};objects.push(a,b,{id:newId(),type:'line',label:'Polar',a:a.id,b:b.id})}else{const q={id:newId(),type:'point',hidden:true,label:'',x:0,y:0,dependency:['inverseCurve','mappedCurve'].includes(second.type)?{type:'curveTangent',point:first.id,curve:second.id,normal:tool==='normal'}:{type:'circleline',point:first.id,circle:second.id,normal:tool==='normal'}};objects.push(q,{id:newId(),type:'line',label:tool==='normal'?'Normal':'Tangent',a:first.id,b:q.id})}pending=[];draw();setStatus('Construction created');return}if(tool==='arc'){let point=nearest(p);if(!point){saveHistory();addPoint(p);point=objects[objects.length-1]}if(pending.some(o=>o.id===point.id)){setStatus('Choose a different point');return}pending.push(point);if(pending.length<3){setStatus(pending.length===1?'Choose the arc start':'Choose the arc end direction');return}saveHistory();objects.push({id:newId(),type:'arc',label:'Arc',a:pending[0].id,b:pending[1].id,c:pending[2].id});pending=[];draw();setStatus('Arc created');return}if(['regular','circlefixed','anglebisector'].includes(tool)){let point=nearest(p);if(!point){saveHistory();addPoint(p);point=objects[objects.length-1]}if(pending.some(o=>o.id===point.id)){setStatus('Choose a different point');return}pending.push(point);const count=tool==='circlefixed'?1:tool==='regular'?2:3;if(pending.length<count){setStatus('Choose another point');return}const pts=pending.slice();pending=[];if(tool==='circlefixed'){const raw=prompt('Circle radius (drawing units)','100');if(raw===null)return;const radius=Number(raw);if(!raw.trim()||!Number.isFinite(radius)||radius<=0){setStatus('Radius must be positive');return}saveHistory();const r={id:newId(),type:'point',hidden:true,label:'',x:0,y:0,dependency:{type:'offset',center:pts[0].id,radius}};objects.push(r,{id:newId(),type:'circle',label:'Circle',a:pts[0].id,b:r.id})}else if(tool==='regular'){const raw=prompt('Number of sides','5');if(raw===null)return;const count=Number(raw);if(!Number.isInteger(count)||count<3||count>100){setStatus('Enter an integer from 3 to 100');return}saveHistory();const ids=pts.map(o=>o.id);for(let i=2;i<count;i++){const q={id:newId(),type:'point',hidden:false,label:'',x:0,y:0,dependency:{type:'regular',a:pts[0].id,b:pts[1].id,count,index:i}};const n=objects.filter(o=>o.type==='point'&&!o.hidden).length;q.label=String.fromCharCode(65+n%26)+(n>=26?Math.floor(n/26):'');objects.push(q);ids.push(q.id)}objects.push({id:newId(),type:'polygon',label:'Regular polygon',points:ids})}else{saveHistory();const q={id:newId(),type:'point',hidden:true,label:'',x:0,y:0,dependency:{type:'anglebisector',points:pts.map(o=>o.id)}};objects.push(q,{id:newId(),type:'line',label:'Angle bisector',a:pts[1].id,b:q.id})}draw();setStatus('Construction created');return}if(tool==='bind'){if(!pending.length){const point=nearest(p);if(!point||point.dependency){setStatus('Select a free point');return}pending=[point];setStatus('Choose its parent object');return}const point=pending[0],shape=pickShape(p);if(!shape||!constrainable.includes(shape.type)||dependsOn(shape,point.id)){setStatus('Choose an object that does not depend on this point');return}const t=shapeParameter(shape,point);if(t===null){setStatus('Cannot bind to a degenerate object');return}saveHistory();point.dependency={type:'onshape',object:shape.id,t};pending=[];draw();setStatus('Point bound to object');return}if(['triangle','circle3','bisector','fixedsegment'].includes(tool)){let pt=nearest(p);if(!pt){saveHistory();addPoint(p);pt=objects[objects.length-1]}if(pending.some(o=>o.id===pt.id)){setStatus('Choose a different point');return}pending.push(pt);const count=['triangle','circle3'].includes(tool)?3:2;if(pending.length<count){setStatus('Choose another point');return}const pts=pending.slice();pending=[];if(tool==='triangle'){saveHistory();objects.push({id:newId(),type:'polygon',label:'Triangle '+(objects.filter(o=>o.type==='polygon').length+1),points:pts.map(o=>o.id)})}else if(tool==='circle3'){const [a,b,c]=pts,det=(b.x-a.x)*(c.y-a.y)-(b.y-a.y)*(c.x-a.x);if(Math.abs(det)<1e-9){setStatus('Three non-collinear points are required');draw();return}saveHistory();const center={id:newId(),type:'point',hidden:true,label:'',x:0,y:0,dependency:{type:'circumcenter',points:pts.map(o=>o.id)}};objects.push(center,{id:newId(),type:'circle',label:'Circle '+(objects.filter(o=>o.type==='circle').length+1),a:center.id,b:a.id})}else if(tool==='bisector'){saveHistory();const ids=pts.map(o=>o.id),a={id:newId(),type:'point',hidden:true,label:'',x:0,y:0,dependency:{type:'bisector',points:ids,direction:false}},b={id:newId(),type:'point',hidden:true,label:'',x:0,y:0,dependency:{type:'bisector',points:ids,direction:true}};objects.push(a,b,{id:newId(),type:'line',label:'Bisector '+(objects.filter(o=>o.type==='line').length+1),a:a.id,b:b.id})}else{const raw=prompt('Segment length (drawing units)','100');if(raw===null){draw();return}const length=Number(raw);if(!raw.trim()||!Number.isFinite(length)||length<=0){setStatus('Length must be positive');draw();return}saveHistory();const end={id:newId(),type:'point',hidden:false,label:'',x:0,y:0,dependency:{type:'fixedlength',points:pts.map(o=>o.id),length}};const n=objects.filter(o=>o.type==='point'&&!o.hidden).length;end.label=String.fromCharCode(65+n%26)+(n>=26?Math.floor(n/26):'');objects.push(end,{id:newId(),type:'segment',label:'Fixed segment',a:pts[0].id,b:end.id})}draw();setStatus('Construction created');return}if(['rotate','dilate','reflect','reflectpoint','translate'].includes(tool)){if(!pending.length){const source=nearest(p)||pickShape(p);if(!source||!['point','line','segment','ray','vector','circle','ellipse','ellipsearc','polygon','arc','inverseCurve','mappedCurve'].includes(source.type)){setStatus('Choose a point or shape');return}pending=[source];setStatus(tool==='reflect'?'Choose the reflection axis':tool==='translate'?'Choose the first translation point':'Choose the center');return}const source=pending[0];if(tool==='reflect'){const axis=pickShape(p);if(!axis||!['line','segment','ray'].includes(axis.type)){setStatus('Choose a line as the reflection axis');return}saveHistory();lastTransform={kind:'reflect',line:axis.id};transformObject(source,lastTransform)}else{const center=nearest(p);if(!center){setStatus('Choose a point');return}if(tool==='translate'&&pending.length===1){pending.push(center);setStatus('Choose the second translation point');return}let value;if(tool==='rotate'||tool==='dilate'){const raw=prompt(tool==='rotate'?'Rotation angle in degrees (clockwise)':'Scale factor',tool==='rotate'?'90':'2');if(raw===null){pending=[];return}value=Number(raw);if(!raw.trim()||!Number.isFinite(value)||tool==='dilate'&&value===0){setStatus('Enter a valid nonzero scale or angle');pending=[];return}}saveHistory();lastTransform=tool==='translate'?{kind:tool,from:pending[1].id,to:center.id}:{kind:tool,center:center.id,value};transformObject(source,lastTransform)}pending=[];draw();setStatus('Transformed object created');return}if(tool==='polygon'){let pt=nearest(p);if(pt&&pending.length>=3&&pt.id===pending[0].id){saveHistory();objects.push({id:newId(),type:'polygon',label:'Polygon '+(objects.filter(o=>o.type==='polygon').length+1),points:pending.map(o=>o.id)});pending=[];setStatus('Polygon created');draw();return}if(pt&&pending.some(o=>o.id===pt.id)){setStatus('Choose a different vertex or close the polygon');return}if(!pt){saveHistory();addPoint(p);pt=objects[objects.length-1]}pending.push(pt);setStatus(pending.length>=3?'Click the first point to close the polygon':'Choose another vertex');return}if(tool==='area'){const poly=pickShape(p);if(!poly||poly.inverseDomain||!['polygon','circle','ellipse'].includes(poly.type)){setStatus('Select a polygon, circle, or ellipse');return}saveHistory();objects.push({id:newId(),type:'area',label:'Area '+(objects.filter(o=>o.type==='area').length+1),polygon:poly.id});draw();setStatus('Area measured');return}if(tool==='text'||tool==='comment'){const text=prompt(tool==='comment'?'Comment text':'Annotation text');if(text){saveHistory();objects.push({id:newId(),type:tool,label:tool==='comment'?'Comment':'Text',text,x:p.x,y:p.y});draw()}return}if(tool==='angle'){let pt=nearest(p);if(!pt){setStatus('Select an existing point');return}if(pending.some(o=>o.id===pt.id)){setStatus('Choose three distinct points');return}pending.push(pt);if(pending.length===3){saveHistory();objects.push({id:newId(),type:'angle',label:'Angle '+(objects.filter(o=>o.type==='angle').length+1),a:pending[0].id,b:pending[1].id,c:pending[2].id});pending=[];setStatus('Angle measured');draw()}else setStatus(pending.length===1?'Choose the vertex':'Choose the third point');return}if(tool==='onshape'){const shape=pickShape(p);if(!shape||!constrainable.includes(shape.type)){setStatus('Choose a line, curve or circle');return}const t=shapeParameter(shape,p);if(t===null){setStatus('Cannot use a degenerate object');return}saveHistory();addPoint(p,{type:'onshape',object:shape.id,t});setStatus('Constrained point created');return}if(tool==='parallel'||tool==='perpendicular'){if(!pending.length){const point=nearest(p);if(!point){setStatus('Select a point first');return}pending=[point];setStatus('Select a line, ray, or segment');return}const line=pickShape(p),base=pending[0];if(!line||!['line','segment','ray'].includes(line.type)){setStatus('Select a line, ray, or segment');return}saveHistory();const a=objects.find(o=>o.id===line.a),b=objects.find(o=>o.id===line.b),dx=b.x-a.x,dy=b.y-a.y,id=newId();objects.push({id,type:'point',hidden:true,label:'',x:base.x+(tool==='perpendicular'?-dy:dx),y:base.y+(tool==='perpendicular'?dx:dy),dependency:{type:'direction',point:base.id,line:line.id,perpendicular:tool==='perpendicular'}});objects.push({id:newId(),type:'line',label:'L'+(objects.filter(o=>o.type==='line').length+1),a:base.id,b:id});pending=[];setStatus('Line created');draw();return}if(tool==='point'){saveHistory();addPoint(snap?{x:Math.round(p.x/40)*40,y:Math.round(p.y/40)*40}:p);return}if(tool==='intersection'){const hit=pickShape(p);if(!hit||!['line','segment','ray','circle','arc','ellipse','ellipsearc','inverseCurve','mappedCurve'].includes(hit.type)){pending=[];setStatus('Click on a line or circle');return}if(!pending.length){pending=[hit];setStatus('Now click the other line or circle');return}const first=pending[0];pending=[];if(first.id===hit.id){setStatus('Choose two different objects');return}if(!supportsIntersection(first,hit)){setStatus('Intersection of these transformed curves is not supported yet');return}const pts=intersections(first,hit);if(!pts.length){setStatus(overlapStatus(first,hit)?'These objects overlap; there is no unique intersection':DynaRational.isApproximate(first,hit,id=>objects.find(o=>o.id===id))?'No intersections found by the approximate search':'These objects do not intersect');return}let branch=0;for(let i=1;i<pts.length;i++)if(Math.hypot(pts[i].x-p.x,pts[i].y-p.y)<Math.hypot(pts[branch].x-p.x,pts[branch].y-p.y))branch=i;const raw=rawIntersections(first,hit),rawBranch=raw.findIndex(q=>Math.hypot(q.x-pts[branch].x,q.y-pts[branch].y)<1e-7);saveHistory();addPoint(pts[branch],{type:'intersection',objects:[first.id,hit.id],branch,rawBranch:Math.max(0,rawBranch)});setStatus((pts.length>1?'Dynamic intersection created (nearest crossing)':'Dynamic intersection created')+(DynaRational.isApproximate(first,hit,id=>objects.find(o=>o.id===id))?' · approximate search':''));return}let pt=nearest(p);if(!pt){saveHistory();addPoint(p);pt=objects[objects.length-1]}pending.push(pt);const needed=2;if(pending.length===needed){if(pending[0].id!==pending[1].id){if(tool==='distance'){saveHistory();objects.push({id:newId(),type:'distance',label:'Distance '+(objects.filter(o=>o.type==='distance').length+1),a:pending[0].id,b:pending[1].id})}else if(tool==='midpoint'){const a=pending[0],b=pending[1];saveHistory();addPoint({x:(a.x+b.x)/2,y:(a.y+b.y)/2},{type:'midpoint',points:[a.id,b.id]})}else{saveHistory();objects.push({id:newId(),type:tool,label:`${tool[0].toUpperCase()}${objects.filter(o=>o.type===tool).length+1}`,a:pending[0].id,b:pending[1].id})}}pending=[];draw()}}
-  function hoverTarget(p){const point=nearest(p),shape=pickShape(p);if(tool==='select')return point||pickAnnotation(p)||shape;if(tool==='point'||tool==='coordinates'||['text','comment','number','expression','image'].includes(tool))return null;if(tool==='radical')return shape&&shape.type==='circle'&&!shape.inverseDomain&&(!pending.length||shape.id!==pending[0].id)?shape:null;if(tool==='onshape')return shape&&constrainable.includes(shape.type)?shape:null;if(tool==='area')return shape&&!shape.inverseDomain&&['polygon','circle','ellipse'].includes(shape.type)?shape:null;if(tool==='length')return shape&&lengthOf(shape)?shape:null;if(tool==='intersection')return shape&&['line','segment','ray','circle','arc','ellipse','ellipsearc','inverseCurve','mappedCurve'].includes(shape.type)&&(!pending.length||shape.id!==pending[0].id)?shape:null;if(['affine','repeatmap'].includes(tool))return point||shape;if(['rotate','dilate','reflectpoint','translate'].includes(tool))return pending.length?point:point||shape;if(tool==='invert')return pending.length?(shape?.type==='circle'?shape:null):point||shape;if(tool==='bind')return pending.length?(shape&&constrainable.includes(shape.type)&&!dependsOn(shape,pending[0].id)?shape:null):(point&&!point.dependency?point:null);if(['parallel','perpendicular','foot','reflect'].includes(tool))return pending.length?(shape&&['line','segment','ray'].includes(shape.type)?shape:null):(tool==='reflect'?point||shape:point);if(['tangent','normal','polar','pole','chord'].includes(tool)){if(!pending.length)return tool==='pole'?(shape&&['line','ray','segment'].includes(shape.type)?shape:null):tool==='chord'?(shape?.type==='circle'?shape:null):point;if(tool==='chord')return shape&&['line','ray','segment'].includes(shape.type)?shape:null;return shape&&(['tangent','normal'].includes(tool)?['circle','arc','ellipse','ellipsearc','inverseCurve','mappedCurve']:['circle','ellipse']).includes(shape.type)?shape:null}return point}
-  function pointer(e){const r=canvas.getBoundingClientRect();return {x:(e.clientX-r.left)*canvas.clientWidth/r.width,y:(e.clientY-r.top)*canvas.clientHeight/r.height}}
-  canvas.onpointerdown=e=>{canvas.setPointerCapture(e.pointerId);const s=pointer(e),p=world(s);if(tool==='select'){let hit=nearest(p);if(hit){selected=hit.id;drag=hit.fixed||hit.dependency&&hit.dependency.type!=='onshape'?null:{id:hit.id};draw()}else{const annotation=pickAnnotation(p),shape=annotation||pickShape(p);selected=shape?.id??null;drag=annotation?{id:annotation.id,offsetX:p.x-annotation.x,offsetY:p.y-annotation.y}:shape?null:{pan:true,x:s.x-pan.x,y:s.y-pan.y};draw()}}else{construct(p);if(!pending.length&&intersectionsPreview.length){intersectionsPreview=[];draw()}}};
-  canvas.onpointermove=e=>{const s=pointer(e),p=world(s);$('#coords').textContent=`x: ${p.x.toFixed(1)}  y: ${displayY(p.y).toFixed(1)}`;if(drag?.id){previewCache=null;const o=objects.find(x=>x.id===drag.id);if(o){if(!drag.saved){saveHistory();drag.saved=true}if(o.dependency?.type==='onshape'){const shape=objects.find(x=>x.id===o.dependency.object),t=shape&&shapeParameter(shape,p);if(t!==null&&t!==undefined)o.dependency.t=t}else{const x=p.x-(drag.offsetX||0),y=p.y-(drag.offsetY||0);o.x=snap&&o.type==='point'?Math.round(x/40)*40:x;o.y=snap&&o.type==='point'?Math.round(y/40)*40:y}draw()}}else if(drag?.pan){pan={x:s.x-drag.x,y:s.y-drag.y};draw()}else{const pointHit=nearest(p),shapeHit=pickShape(p);hoverPoint=p;hover=hoverTarget(p)?.id??null;intersectionsPreview=tool==='intersection'&&pending.length&&shapeHit&&['line','segment','ray','circle','arc','ellipse','ellipsearc','inverseCurve','mappedCurve'].includes(shapeHit.type)&&shapeHit.id!==pending[0].id?previewIntersections(pending[0],shapeHit):[];if(tool==='intersection'&&pending.length&&shapeHit&&shapeHit.id!==pending[0].id)$('#hint').textContent=!supportsIntersection(pending[0],shapeHit)?'Intersection of these transformed curves is not supported yet':intersectionsPreview.length?`${intersectionsPreview.length} intersection${intersectionsPreview.length===1?'':'s'}${DynaRational.isApproximate(pending[0],shapeHit,id=>objects.find(o=>o.id===id))?' (approximate search)':''} · click to create the nearest`:overlapStatus(pending[0],shapeHit)?'These objects overlap; there is no unique intersection':DynaRational.isApproximate(pending[0],shapeHit,id=>objects.find(o=>o.id===id))?'No intersections found by the approximate search':'These objects do not intersect';else if(tool==='intersection')$('#hint').textContent=pending.length?'Choose the second object':'Click an object';canvas.style.cursor=tool==='point'?'crosshair':hover?'pointer':'crosshair';draw()}};canvas.onpointerup=()=>{drag=null};canvas.onpointerleave=()=>{$('#coords').textContent='x: —  y: —';hover=null;hoverPoint=null;intersectionsPreview=[];canvas.style.cursor='';draw()};
-  function setTool(next){previewCache=null;tool=next;$('#toolPicker').value=tool;pending=[];intersectionsPreview=[];hover=null;hoverPoint=null;draw();$('#hint').textContent=tool==='select'?'Select and drag points · Choose a tool to construct':tool==='point'?'Click anywhere to place a free point':tool==='coordinates'?'Click to enter point coordinates':['rotate','dilate','reflectpoint','translate'].includes(tool)?'Click an object, then its transformation points':tool==='radical'?'Click two circles to construct their radical axis':tool==='bind'?'Click a free point, then its parent object':tool==='invert'?'Click an object, then the inversion circle':tool==='affine'?'Click an object, then enter the affine map':tool==='repeatmap'?'Click an object to repeat the last map':['tangent','normal'].includes(tool)?'Click a point, then its curve':tool==='polar'?'Click a point, then a circle or ellipse':tool==='pole'?'Click a line, then a circle or ellipse':tool==='chord'?'Click a circle, then a line':tool==='arc'?'Click center, start, then end direction clockwise':tool==='reflect'?'Click a point, then its reflection axis':['triangle','circle3','anglebisector'].includes(tool)?'Click three points':tool==='circlefixed'?'Click the center':tool==='regular'?'Click two adjacent vertices':['bisector','fixedsegment'].includes(tool)?'Click two points':tool==='polygon'?'Click vertices, then click the first point to close':tool==='area'?'Click a polygon, circle or ellipse to measure its area':tool==='length'?'Click a segment, vector, circle, arc or ellipse':['text','comment','number','expression','image'].includes(tool)?'Click to place '+tool:tool==='angle'?'Click three points, with the vertex second':tool==='onshape'?'Click an object to place a constrained point':tool==='circle'?'Click a center point, then a point on the circle':tool==='intersection'?'Click two objects to mark their intersection':tool==='midpoint'?'Click two points to construct their midpoint':(tool==='parallel'||tool==='perpendicular'||tool==='foot')?'Click a point, then a line or segment':'Click two points to create a '+tool;setStatus('Tool: '+tool)}
-  $('#toolPicker').onchange=e=>setTool(e.target.value);
-  function restore(from,to){if(!from.length)return;previewCache=null;to.push(JSON.stringify({objects,name,lastTransform}));({objects,name,lastTransform=null}=JSON.parse(from.pop()));pending=[];intersectionsPreview=[];hover=null;selected=null;$('#drawingName').textContent=name;buttons();draw()}$('#undo').onclick=()=>restore(history,future);$('#redo').onclick=()=>restore(future,history);$('#new').onclick=()=>{saveHistory();objects=[];selected=null;pending=[];intersectionsPreview=[];lastTransform=null;name='Untitled construction';$('#drawingName').textContent=name;draw();setStatus('New drawing')};
-  function validateDocument(doc){if(!doc||doc.format!=='DynaGeoWeb'||!Array.isArray(doc.objects)||doc.version!==1)throw Error('Unsupported drawing format');if(doc.name!==undefined&&typeof doc.name!=='string')throw Error('Invalid drawing name');const allowed=new Set(['point','line','ray','segment','vector','circle','arc','ellipse','ellipsearc','inverseCurve','mappedCurve','polygon','distance','length','angle','area','text','comment','image','number','expression']);const ids=new Set();for(const o of doc.objects){if(!o||!allowed.has(o.type)||typeof o.id!=='number'||!Number.isFinite(o.id)||ids.has(o.id)||typeof o.label!=='string')throw Error('Invalid object');ids.add(o.id);if(['point','text','comment','image','number','expression'].includes(o.type)&&(!Number.isFinite(o.x)||!Number.isFinite(o.y)))throw Error('Invalid object coordinates');if(o.type==='image'&&(typeof o.data!=='string'||!o.data.startsWith('data:image/')||!Number.isFinite(o.width)||!Number.isFinite(o.height)||o.width<=0||o.height<=0))throw Error('Invalid image');if(o.type==='number'&&(!Number.isFinite(o.value)||typeof o.name!=='string'))throw Error('Invalid number');if(o.type==='expression'&&(typeof o.name!=='string'||typeof o.expression!=='string'))throw Error('Invalid expression');if(['text','comment'].includes(o.type)&&typeof o.text!=='string')throw Error('Invalid text');if(o.type==='polygon'&&(!Array.isArray(o.points)||o.points.length<3))throw Error('Invalid polygon');const required={line:['a','b'],ray:['a','b'],segment:['a','b'],vector:['a','b'],circle:['a','b'],arc:['a','b','c'],ellipse:['a','b','c'],ellipsearc:['a','b','c','d'],distance:['a','b'],angle:['a','b','c'],area:['polygon'],length:['shape']}[o.type]||[];if(required.some(key=>typeof o[key]!=='number'||!Number.isFinite(o[key])))throw Error('Invalid object references');if(o.type==='inverseCurve'&&(!o.inverseDomain||typeof o.inverseDomain.source!=='number'||typeof o.inverseDomain.circle!=='number'))throw Error('Invalid inverted curve');if(o.type==='mappedCurve'&&(!o.mappedDomain||typeof o.mappedDomain.source!=='number'||!o.mappedDomain.spec||typeof o.mappedDomain.spec.kind!=='string'))throw Error('Invalid mapped curve');if(o.dependency){const dep=o.dependency,type=dep.type||'intersection',fields={intersection:['objects'],radical:['circles'],midpoint:['points'],direction:['point','line'],fixedlength:['points'],circumcenter:['points'],bisector:['points'],anglebisector:['points'],regular:['a','b'],offset:['center'],onshape:['object'],foot:['point','line'],reflect:['point','line'],rotate:['point','center'],dilate:['point','center'],transform:['source'],inversion:['source','circle'],inverseShape:['source','circle','result'],quarter:['a','b'],circleline:['point','circle'],curveTangent:['point','curve'],polar:['point','circle'],pole:['line','circle']}[type];if(!fields||fields.some(key=>dep[key]===undefined))throw Error('Invalid point dependency');if(type==='radical'&&(!Array.isArray(dep.circles)||dep.circles.length!==2))throw Error('Invalid circle references');if((type==='intersection'||['midpoint','fixedlength','circumcenter','bisector','anglebisector'].includes(type))&&!Array.isArray(dep[type==='intersection'?'objects':'points']))throw Error('Invalid dependency references');if(type==='intersection'&&(!Number.isInteger(dep.branch)||dep.branch<0))throw Error('Invalid intersection branch');if(type==='onshape'&&!Number.isFinite(dep.t))throw Error('Invalid point parameter');if(type==='fixedlength'&&(!Number.isFinite(dep.length)||dep.length<=0))throw Error('Invalid segment length');if(type==='regular'&&(!Number.isInteger(dep.count)||dep.count<3||!Number.isInteger(dep.index)||dep.index<2||dep.index>=dep.count))throw Error('Invalid regular polygon');if(type==='offset'&&(!Number.isFinite(dep.radius)||dep.radius<=0))throw Error('Invalid radius')}}const byId=new Map(doc.objects.map(o=>[o.id,o]));for(const o of doc.objects){if(parentIds(o).some(id=>!ids.has(id)))throw Error('Drawing contains a missing parent object');if(o.dependency?.type==='inverseShape'&&!ids.has(o.dependency.result))throw Error('Drawing contains a missing inverted object')}const visited=new Set(),visiting=new Set();function visit(o){if(visiting.has(o.id))throw Error('Drawing contains a circular dependency');if(visited.has(o.id))return;visiting.add(o.id);for(const id of parentIds(o))visit(byId.get(id));visiting.delete(o.id);visited.add(o.id)}for(const o of doc.objects)visit(o)}
-  function exportDoc(){const data={format:'DynaGeoWeb',version:1,name,objects,lastTransform};const blob=new Blob([JSON.stringify(data,null,2)],{type:'application/json'}),a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=name.toLowerCase().replace(/[^a-z0-9]+/g,'-')+'.json';a.click();URL.revokeObjectURL(a.href);setStatus('Drawing saved')}
-  $('#save').onclick=exportDoc;$('#open').onclick=()=>$('#file').click();$('#file').onchange=async e=>{const f=e.target.files[0];if(!f)return;try{const doc=JSON.parse(await f.text());validateDocument(doc);const previous={objects,name,lastTransform,nextId,pending,intersectionsPreview,selected,history:history.slice(),future:future.slice()};try{saveHistory();objects=doc.objects;nextId=objects.reduce((n,o)=>Number.isSafeInteger(o.id)&&o.id<Number.MAX_SAFE_INTEGER-100000?Math.max(n,o.id):n,nextId);lastTransform=doc.lastTransform||null;pending=[];intersectionsPreview=[];name=doc.name||'Imported construction';$('#drawingName').textContent=name;selected=null;draw()}catch(err){({objects,name,lastTransform,nextId,pending,intersectionsPreview,selected,history,future}=previous);$('#drawingName').textContent=name;buttons();draw();throw err}setStatus('Drawing opened')}catch(err){setStatus('Could not open this file: '+err.message)}e.target.value=''};
-  $('#imageFile').onchange=e=>{const file=e.target.files[0],p=imagePosition;e.target.value='';imagePosition=null;if(!file||!p)return;const reader=new FileReader();reader.onload=()=>{if(typeof reader.result!=='string'||!reader.result.startsWith('data:image/')){setStatus('Could not load image');return}saveHistory();objects.push({id:newId(),type:'image',label:'Image',data:reader.result,x:p.x,y:p.y,width:160,height:120});draw();setStatus('Image added')};reader.onerror=()=>setStatus('Could not load image');reader.readAsDataURL(file)};
-  $('#editObject').onclick=()=>{const o=objects.find(v=>v.id===selected);if(!o){setStatus('Select an object first');return}if(o.type==='number'){const value=prompt('Numeric value',String(o.value));if(value===null)return;if(!value.trim()||!Number.isFinite(Number(value))){setStatus('Enter a valid number');return}saveHistory();o.value=Number(value)}else if(o.type==='expression'){const value=prompt('Expression',o.expression);if(value===null)return;const vars=expressionValues(o.id);try{DynaExpressions.evaluate(value,vars)}catch(e){setStatus(e.message);return}saveHistory();o.expression=value}else if(o.type==='text'||o.type==='comment'){const value=prompt(o.type==='comment'?'Comment text':'Annotation text',o.text);if(value===null)return;saveHistory();o.text=value}else if(o.type==='image'){const width=prompt('Image width',String(o.width));if(width===null)return;const height=prompt('Image height',String(o.height));if(height===null)return;if(!Number.isFinite(Number(width))||!Number.isFinite(Number(height))||Number(width)<=0||Number(height)<=0){setStatus('Enter positive dimensions');return}saveHistory();o.width=Number(width);o.height=Number(height)}else{setStatus('Select a text, image, number or expression');return}draw();setStatus('Object updated')};
-  $('#gridSnap').onclick=()=>{snap=!snap;$('#gridSnap').textContent='Snap: '+(snap?'on':'off');setStatus('Grid snapping '+(snap?'on':'off'))};
-  $('#pointOptions').onclick=()=>{const o=objects.find(x=>x.id===selected);if(!o||o.type!=='point'||o.hidden){setStatus('Select a point first');return}const action=prompt('Point action: coordinates, fix, unfix, or release',o.dependency?.type==='onshape'?'release':'coordinates');if(action===null)return;switch(action.trim().toLowerCase()){case 'fix':if(o.dependency){setStatus('Only free points can be fixed; release a bound point first');return}saveHistory();o.fixed=true;break;case 'unfix':saveHistory();o.fixed=false;break;case 'release':if(o.dependency?.type!=='onshape'){setStatus('Point is not bound to an object');return}saveHistory();delete o.dependency;break;case 'coordinates':{if(o.dependency){setStatus('Release the point before editing coordinates');return}const x=prompt('X coordinate',String(o.x));if(x===null)return;const y=prompt('Y coordinate',String(displayY(o.y)));if(y===null)return;if(!x.trim()||!y.trim()||!Number.isFinite(Number(x))||!Number.isFinite(Number(y))){setStatus('Enter valid coordinates');return}saveHistory();o.x=Number(x);o.y=-Number(y);break}default:setStatus('Unknown point action');return}draw();setStatus('Point updated')};
-  $('#rename').onclick=()=>{const n=prompt('Drawing name',name);if(n?.trim()){name=n.trim();$('#drawingName').textContent=name;setStatus('Drawing renamed')}};
-  $('#zoomIn').onclick=()=>scale(1.2);$('#zoomOut').onclick=()=>scale(1/1.2);function scale(m){zoom=Math.max(.3,Math.min(4,zoom*m));$('#zoomText').textContent=Math.round(zoom*100)+'%';draw()}$('#fit').onclick=()=>{zoom=1;pan={x:0,y:0};$('#zoomText').textContent='100%';draw()};
-  addEventListener('keydown',e=>{if(e.target.matches('input, select, textarea'))return;const keys={v:'select',p:'point',l:'line',s:'segment',c:'circle',i:'intersection',m:'midpoint'};if(!e.ctrlKey&&!e.metaKey&&!e.altKey&&keys[e.key.toLowerCase()])setTool(keys[e.key.toLowerCase()]);if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==='z'){e.preventDefault();(e.shiftKey?$('#redo'):$('#undo')).click()};if(e.key==='Escape'){pending=[];intersectionsPreview=[];draw()}});addEventListener('resize',resize);buttons();resize();
+  function lengthOf(shape) {
+    if (!shape || shape.inverseDomain || shape.mappedDomain) return null;
+    const a = objects.find((o) => o.id === shape.a),
+      b = objects.find((o) => o.id === shape.b),
+      c = objects.find((o) => o.id === shape.c);
+    if (!a || !b || a.invalid || b.invalid) return null;
+    const dx = b.x - a.x, dy = b.y - a.y, r = Math.hypot(dx, dy);
+    if (["segment", "vector"].includes(shape.type)) {
+      return { value: r, x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 };
+    }
+    if (shape.type === "circle") {
+      return { value: 2 * Math.PI * r, x: a.x, y: a.y };
+    }
+    const mod = (v) => (v % (2 * Math.PI) + 2 * Math.PI) % (2 * Math.PI);
+    if (shape.type === "arc") {
+      if (!c || c.invalid) return null;
+      const start = Math.atan2(dy, dx),
+        end = Math.atan2(c.y - a.y, c.x - a.x),
+        sweep = shape.anticlockwise ? mod(start - end) : mod(end - start);
+      return { value: r * sweep, x: a.x, y: a.y };
+    }
+    if (["ellipse", "ellipsearc"].includes(shape.type)) {
+      if (!c || c.invalid) return null;
+      let sweep = 2 * Math.PI;
+      if (shape.type === "ellipsearc") {
+        const end = objects.find((o) => o.id === shape.d),
+          vx = c.x - a.x,
+          vy = c.y - a.y,
+          det = dx * vy - dy * vx;
+        if (!end || end.invalid || Math.abs(det) < 1e-12) return null;
+        const x = end.x - a.x,
+          y = end.y - a.y,
+          theta = Math.atan2((dx * y - dy * x) / det, (x * vy - y * vx) / det);
+        sweep = shape.anticlockwise ? -mod(-theta) : mod(theta);
+      }
+      const vx = c.x - a.x,
+        vy = c.y - a.y,
+        steps = 256,
+        h = sweep / steps,
+        speed = (t) =>
+          Math.hypot(
+            -dx * Math.sin(t) + vx * Math.cos(t),
+            -dy * Math.sin(t) + vy * Math.cos(t),
+          );
+      let sum = speed(0) + speed(sweep);
+      for (let i = 1; i < steps; i++) sum += (i % 2 ? 4 : 2) * speed(i * h);
+      return { value: Math.abs(sum * h / 3), x: a.x, y: a.y };
+    }
+    return null;
+  }
+  function areaOf(shape) {
+    if (!shape || shape.inverseDomain) return null;
+    if (shape.type === "polygon") {
+      const pts = shape.points.map((id) => objects.find((p) => p.id === id));
+      if (!pts.length || pts.some((p) => !p || p.invalid)) return null;
+      let area = 0, x = 0, y = 0;
+      for (let i = 0; i < pts.length; i++) {
+        const a = pts[i], b = pts[(i + 1) % pts.length];
+        area += a.x * b.y - b.x * a.y;
+        x += a.x;
+        y += a.y;
+      }
+      return {
+        value: Math.abs(area) / 2,
+        x: x / pts.length,
+        y: y / pts.length,
+      };
+    }
+    const a = objects.find((o) => o.id === shape.a),
+      b = objects.find((o) => o.id === shape.b),
+      c = objects.find((o) => o.id === shape.c);
+    if (!a || !b || a.invalid || b.invalid) return null;
+    if (shape.type === "circle") {
+      return {
+        value: Math.PI * ((b.x - a.x) ** 2 + (b.y - a.y) ** 2),
+        x: a.x,
+        y: a.y,
+      };
+    }
+    if (shape.type === "ellipse" && c && !c.invalid) {
+      return {
+        value: Math.PI *
+          Math.abs((b.x - a.x) * (c.y - a.y) - (b.y - a.y) * (c.x - a.x)),
+        x: a.x,
+        y: a.y,
+      };
+    }
+    return null;
+  }
+  function expressionValues(until = null) {
+    const vars = Object.create(null);
+    for (const o of objects) {
+      if (o.id === until) break;
+      if (
+        o.type === "point" && !o.hidden && !o.invalid &&
+        /^[A-Za-z_][A-Za-z_0-9]*$/.test(o.label)
+      ) {
+        vars[o.label + "_x"] = o.x;
+        vars[o.label + "_y"] = displayY(o.y);
+      } else if (o.type === "number") vars[o.name] = o.value;
+      else if (o.type === "expression") {
+        try {
+          vars[o.name] = DynaExpressions.evaluate(o.expression, vars);
+        } catch {}
+      } else if (o.type === "distance") {
+        const a = objects.find((p) => p.id === o.a),
+          b = objects.find((p) => p.id === o.b);
+        if (a && b && !a.invalid && !b.invalid) {
+          vars[o.name || o.label.replace(/\s/g, "")] = Math.hypot(
+            b.x - a.x,
+            b.y - a.y,
+          );
+        }
+      } else if (o.type === "angle") {
+        const [a, b, c] = [o.a, o.b, o.c].map((id) =>
+          objects.find((p) => p.id === id)
+        );
+        if (a && b && c && !a.invalid && !b.invalid && !c.invalid) {
+          let d = Math.abs(
+            Math.atan2(a.y - b.y, a.x - b.x) -
+              Math.atan2(c.y - b.y, c.x - b.x),
+          ) % (2 * Math.PI);
+          if (d > Math.PI) d = 2 * Math.PI - d;
+          vars[o.name || o.label.replace(/\s/g, "")] = d * 180 / Math.PI;
+        }
+      } else if (o.type === "length") {
+        const length = lengthOf(objects.find((x) => x.id === o.shape));
+        if (length) vars[o.name || o.label.replace(/\s/g, "")] = length.value;
+      } else if (o.type === "area") {
+        const area = areaOf(objects.find((x) => x.id === o.polygon));
+        if (area) vars[o.name || o.label.replace(/\s/g, "")] = area.value;
+      }
+    }
+    return vars;
+  }
+  const escapeText = (s) =>
+    String(s).replace(
+      /[&<>"']/g,
+      (c) => ({
+        "&": "&amp;",
+        "<": "&lt;",
+        ">": "&gt;",
+        '"': "&quot;",
+        "'": "&#39;",
+      }[c]),
+    );
+  const displayY = (y) => y === 0 ? 0 : -y;
+  const setStatus = (s) => {
+    $("#status").textContent = s;
+    $("#notice").textContent = s;
+  };
+  function saveHistory() {
+    previewCache = null;
+    history.push(JSON.stringify({ objects, name, lastTransform }));
+    if (history.length > 80) history.shift();
+    future = [];
+    buttons();
+  }
+  function buttons() {
+    $("#undo").disabled = !history.length;
+    $("#redo").disabled = !future.length;
+  }
+  // Keep geometry coordinates aligned with canvas coordinates: +y points down.
+  function world(p) {
+    return {
+      x: (p.x - canvas.clientWidth / 2 - pan.x) / zoom,
+      y: (p.y - canvas.clientHeight / 2 - pan.y) / zoom,
+    };
+  }
+  function screen(p) {
+    return {
+      x: canvas.clientWidth / 2 + pan.x + p.x * zoom,
+      y: canvas.clientHeight / 2 + pan.y + p.y * zoom,
+    };
+  }
+  function resize() {
+    const r = canvas.getBoundingClientRect();
+    dpr = devicePixelRatio || 1;
+    canvas.width = Math.round(r.width * dpr);
+    canvas.height = Math.round(r.height * dpr);
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    draw();
+  }
+  function draw() {
+    updateDerivedPoints();
+    const w = canvas.clientWidth, h = canvas.clientHeight;
+    ctx.clearRect(0, 0, w, h);
+    ctx.fillStyle = "#f8fafb";
+    ctx.fillRect(0, 0, w, h);
+    ctx.save();
+    ctx.translate(w / 2 + pan.x, h / 2 + pan.y);
+    ctx.scale(zoom, zoom);
+    // Grid extents are in world coordinates after the canvas transform.
+    ctx.strokeStyle = "#eaf0f1";
+    ctx.lineWidth = 1 / zoom;
+    const step = 40;
+    const left = (-w / 2 - pan.x) / zoom,
+      right = (w / 2 - pan.x) / zoom,
+      top = (-h / 2 - pan.y) / zoom,
+      bottom = (h / 2 - pan.y) / zoom;
+    for (let x = Math.floor(left / step) * step; x <= right; x += step) {
+      ctx.beginPath();
+      ctx.moveTo(x, top);
+      ctx.lineTo(x, bottom);
+      ctx.stroke();
+    }
+    for (let y = Math.floor(top / step) * step; y <= bottom; y += step) {
+      ctx.beginPath();
+      ctx.moveTo(left, y);
+      ctx.lineTo(right, y);
+      ctx.stroke();
+    }
+    ctx.strokeStyle = "#d5dfe1";
+    ctx.lineWidth = 1 / zoom;
+    ctx.beginPath();
+    ctx.moveTo(left, 0);
+    ctx.lineTo(right, 0);
+    ctx.moveTo(0, top);
+    ctx.lineTo(0, bottom);
+    ctx.stroke();
+    for (const o of objects) if (o.type !== "point" && !o.hidden) drawShape(o);
+    for (const o of objects) {
+      if (o.type === "distance") {
+        const a = objects.find((p) => p.id === o.a),
+          b = objects.find((p) => p.id === o.b);
+        if (a && b && !a.invalid && !b.invalid) {
+          ctx.save();
+          ctx.translate((a.x + b.x) / 2, (a.y + b.y) / 2);
+          ctx.scale(1 / zoom, 1 / zoom);
+          ctx.font = "12px DM Sans, sans-serif";
+          ctx.fillStyle = "#344e55";
+          ctx.fillText(Math.hypot(b.x - a.x, b.y - a.y).toFixed(2), 8, -8);
+          ctx.restore();
+        }
+      }
+    }
+    for (const o of objects) {
+      if (o.type === "length") {
+        const length = lengthOf(objects.find((p) => p.id === o.shape));
+        if (!length) continue;
+        ctx.save();
+        ctx.translate(length.x, length.y);
+        ctx.scale(1 / zoom, 1 / zoom);
+        ctx.font = "12px DM Sans, sans-serif";
+        ctx.fillStyle = "#344e55";
+        ctx.fillText(length.value.toFixed(2), 8, -8);
+        ctx.restore();
+      }
+    }
+    for (const o of objects) {
+      if (o.type === "image") {
+        let image = imageCache.get(o.data);
+        if (!image) {
+          image = new Image();
+          image.onload = () => draw();
+          image.src = o.data;
+          imageCache.set(o.data, image);
+        }
+        if (image.complete && image.naturalWidth) {
+          ctx.drawImage(image, o.x, o.y, o.width, o.height);
+        }
+      }
+    }
+    for (const o of objects) {
+      if (o.type === "area") {
+        const area = areaOf(objects.find((p) => p.id === o.polygon));
+        if (!area) continue;
+        ctx.save();
+        ctx.translate(area.x, area.y);
+        ctx.scale(1 / zoom, 1 / zoom);
+        ctx.font = "12px DM Sans, sans-serif";
+        ctx.fillStyle = "#344e55";
+        ctx.fillText(area.value.toFixed(2), 8, -8);
+        ctx.restore();
+      }
+    }
+    for (const o of objects) {
+      if (
+        ["text", "comment", "angle", "number", "expression"].includes(o.type)
+      ) {
+        ctx.save();
+        let x = o.x, y = o.y, text = o.text;
+        if (o.type === "number") text = o.name + " = " + o.value;
+        if (o.type === "expression") {
+          const vars = expressionValues();
+          try {
+            text = o.name + " = " +
+              DynaExpressions.evaluate(o.expression, vars).toFixed(3);
+          } catch (e) {
+            text = o.name + " = undefined";
+          }
+        }
+        if (o.type === "angle") {
+          const [a, b, c] = [o.a, o.b, o.c].map((id) =>
+            objects.find((p) => p.id === id)
+          );
+          if (!a || !b || !c || a.invalid || b.invalid || c.invalid) {
+            ctx.restore();
+            continue;
+          }
+          x = b.x;
+          y = b.y;
+          const u = Math.atan2(a.y - b.y, a.x - b.x),
+            v = Math.atan2(c.y - b.y, c.x - b.x);
+          let delta = (v - u + 2 * Math.PI) % (2 * Math.PI);
+          if (delta > Math.PI) delta -= 2 * Math.PI;
+          const d = Math.abs(delta);
+          ctx.beginPath();
+          ctx.arc(b.x, b.y, 24 / zoom, u, u + delta, delta < 0);
+          ctx.strokeStyle = "#d18b55";
+          ctx.lineWidth = 1.4 / zoom;
+          ctx.stroke();
+          text = (d * 180 / Math.PI).toFixed(1) + "°";
+        }
+        ctx.translate(x, y);
+        ctx.scale(1 / zoom, 1 / zoom);
+        ctx.font = "12px DM Sans, sans-serif";
+        ctx.fillStyle = "#344e55";
+        String(text).split("\n").forEach((line, i) =>
+          ctx.fillText(line, 8, -8 + i * 15)
+        );
+        ctx.restore();
+      }
+    }
+    for (const q of intersectionsPreview) {
+      ctx.beginPath();
+      ctx.arc(q.x, q.y, 6 / zoom, 0, Math.PI * 2);
+      ctx.fillStyle = "#fff";
+      ctx.fill();
+      ctx.strokeStyle = "#d18b55";
+      ctx.lineWidth = 2 / zoom;
+      ctx.stroke();
+      ctx.beginPath();
+      ctx.arc(q.x, q.y, 1.8 / zoom, 0, Math.PI * 2);
+      ctx.fillStyle = "#d18b55";
+      ctx.fill();
+    }
+    for (const o of objects) if (o.type === "point" && !o.hidden) drawPoint(o);
+    if (tool === "point" && hoverPoint) {
+      ctx.beginPath();
+      ctx.arc(
+        snap ? Math.round(hoverPoint.x / 40) * 40 : hoverPoint.x,
+        snap ? Math.round(hoverPoint.y / 40) * 40 : hoverPoint.y,
+        5 / zoom,
+        0,
+        Math.PI * 2,
+      );
+      ctx.fillStyle = "#287d7240";
+      ctx.fill();
+      ctx.strokeStyle = colors.point;
+      ctx.lineWidth = 1.5 / zoom;
+      ctx.stroke();
+    }
+    ctx.restore();
+    renderList();
+  }
+  function visibleLine(a, b, ray = false) {
+    const left = (-canvas.clientWidth / 2 - pan.x) / zoom,
+      right = (canvas.clientWidth / 2 - pan.x) / zoom,
+      top = (-canvas.clientHeight / 2 - pan.y) / zoom,
+      bottom = (canvas.clientHeight / 2 - pan.y) / zoom,
+      dx = b.x - a.x,
+      dy = b.y - a.y;
+    let lo = ray ? 0 : -Infinity, hi = Infinity;
+    if (Math.abs(dx) < 1e-15) { if (a.x < left || a.x > right) return null; }
+    else {
+      const x1 = (left - a.x) / dx, x2 = (right - a.x) / dx;
+      lo = Math.max(lo, Math.min(x1, x2));
+      hi = Math.min(hi, Math.max(x1, x2));
+    }
+    if (Math.abs(dy) < 1e-15) { if (a.y < top || a.y > bottom) return null; }
+    else {
+      const y1 = (top - a.y) / dy, y2 = (bottom - a.y) / dy;
+      lo = Math.max(lo, Math.min(y1, y2));
+      hi = Math.min(hi, Math.max(y1, y2));
+    }
+    return Number.isFinite(lo) && Number.isFinite(hi) && lo <= hi
+      ? [{ x: a.x + lo * dx, y: a.y + lo * dy }, {
+        x: a.x + hi * dx,
+        y: a.y + hi * dy,
+      }]
+      : null;
+  }
+  function drawShape(o) {
+    if (o.mappedDomain) {
+      drawParametric(
+        o,
+        o.id === (typeof hover === "object" ? hover?.id : hover),
+      );
+      return;
+    }
+    if (o.inverseDomain) {
+      drawInverseDomain(
+        o,
+        o.id === (typeof hover === "object" ? hover?.id : hover),
+      );
+      return;
+    }
+    if (o.type === "ellipse" || o.type === "ellipsearc") {
+      const a = objects.find((p) => p.id === o.a),
+        b = objects.find((p) => p.id === o.b),
+        c = objects.find((p) => p.id === o.c);
+      if (!a || !b || !c || a.invalid || b.invalid || c.invalid) return;
+      ctx.save();
+      ctx.translate(a.x, a.y);
+      ctx.transform(b.x - a.x, b.y - a.y, c.x - a.x, c.y - a.y, 0, 0);
+      ctx.beginPath();
+      if (o.type === "ellipsearc") {
+        const end = objects.find((p) => p.id === o.d),
+          ux = b.x - a.x,
+          uy = b.y - a.y,
+          vx = c.x - a.x,
+          vy = c.y - a.y,
+          det = ux * vy - uy * vx;
+        if (!end || end.invalid || Math.abs(det) < 1e-12) {
+          ctx.restore();
+          return;
+        }
+        const x = end.x - a.x,
+          y = end.y - a.y,
+          angle = Math.atan2((ux * y - uy * x) / det, (x * vy - y * vx) / det);
+        ctx.arc(0, 0, 1, 0, angle, !!o.anticlockwise);
+      } else ctx.arc(0, 0, 1, 0, 2 * Math.PI);
+      ctx.restore();
+      ctx.strokeStyle = o.id === (typeof hover === "object" ? hover?.id : hover)
+        ? "#d18b55"
+        : "#60808a";
+      ctx.lineWidth = 1.7 / zoom;
+      ctx.stroke();
+      return;
+    }
+    if (o.type === "polygon") {
+      const pts = o.points.map((id) => objects.find((p) => p.id === id));
+      if (pts.some((p) => !p || p.invalid)) return;
+      ctx.beginPath();
+      ctx.moveTo(pts[0].x, pts[0].y);
+      for (const p of pts.slice(1)) ctx.lineTo(p.x, p.y);
+      ctx.closePath();
+      ctx.fillStyle = "#287d7218";
+      ctx.fill();
+      ctx.strokeStyle = o.id === (typeof hover === "object" ? hover?.id : hover)
+        ? "#d18b55"
+        : "#597c82";
+      ctx.lineWidth = 1.7 / zoom;
+      ctx.stroke();
+      return;
+    }
+    let a = objects.find((p) => p.id === o.a),
+      b = objects.find((p) => p.id === o.b);
+    if (
+      !a || !b || a.invalid || b.invalid ||
+      ["distance", "angle", "text"].includes(o.type)
+    ) return;
+    const hot = o.id === (typeof hover === "object" ? hover?.id : hover);
+    ctx.strokeStyle = hot ? "#d18b55" : colors[o.type];
+    ctx.lineWidth = (hot ? 3 : 1.7) / zoom;
+    ctx.beginPath();
+    if (o.type === "arc") {
+      const c = objects.find((p) => p.id === o.c);
+      if (!c || c.invalid) return;
+      ctx.arc(
+        a.x,
+        a.y,
+        Math.hypot(a.x - b.x, a.y - b.y),
+        Math.atan2(b.y - a.y, b.x - a.x),
+        Math.atan2(c.y - a.y, c.x - a.x),
+        !!o.anticlockwise,
+      );
+    } else if (o.type === "circle") {
+      ctx.arc(a.x, a.y, Math.hypot(a.x - b.x, a.y - b.y), 0, Math.PI * 2);
+    } else if (o.type === "line" || o.type === "ray") {
+      const points = visibleLine(a, b, o.type === "ray");
+      if (points) {
+        ctx.moveTo(points[0].x, points[0].y);
+        ctx.lineTo(points[1].x, points[1].y);
+      }
+    } else if (o.type === "vector") {
+      const dx = b.x - a.x,
+        dy = b.y - a.y,
+        len = Math.hypot(dx, dy),
+        head = Math.min(12 / zoom, len / 2);
+      ctx.moveTo(a.x, a.y);
+      ctx.lineTo(b.x, b.y);
+      if (len) {
+        ctx.moveTo(
+          b.x - head * (dx / len + dy / len * .5),
+          b.y - head * (dy / len - dx / len * .5),
+        );
+        ctx.lineTo(b.x, b.y);
+        ctx.lineTo(
+          b.x - head * (dx / len - dy / len * .5),
+          b.y - head * (dy / len + dx / len * .5),
+        );
+      }
+    } else {
+      ctx.moveTo(a.x, a.y);
+      ctx.lineTo(b.x, b.y);
+    }
+    ctx.stroke();
+  }
+  function drawPoint(o) {
+    if (o.invalid) return;
+    const hot = o.id === hover;
+    ctx.beginPath();
+    ctx.arc(
+      o.x,
+      o.y,
+      (o.id === selected ? 5 : hot ? 6 : 4) / zoom,
+      0,
+      Math.PI * 2,
+    );
+    ctx.fillStyle = hot
+      ? "#e7a36b"
+      : o.id === selected
+      ? "#e7a36b"
+      : colors.point;
+    ctx.fill();
+    ctx.strokeStyle = "#fff";
+    ctx.lineWidth = 1.5 / zoom;
+    ctx.stroke();
+    ctx.save();
+    ctx.translate(o.x, o.y);
+    ctx.scale(1 / zoom, 1 / zoom);
+    ctx.font = "11px DM Sans, sans-serif";
+    ctx.fillStyle = "#53666c";
+    ctx.fillText(o.label, 8, -8);
+    ctx.restore();
+  }
+  function renderList() {
+    $("#objectCount").textContent = objects.filter((o) => !o.hidden).length;
+    const list = $("#objectList");
+    if (!objects.length) {
+      list.innerHTML =
+        '<div class="empty">Your construction objects will appear here.</div>';
+      $("#inspectContent").className = "inspect-empty";
+      $("#inspectContent").textContent = "Select an object to see its details.";
+      return;
+    }
+    list.innerHTML = objects.filter((o) => !o.hidden).slice().reverse().map(
+      (o) =>
+        `<div class="object-row ${
+          selected === o.id ? "selected" : ""
+        }" data-id="${escapeText(o.id)}"><span class="object-icon">${
+          o.type === "point"
+            ? "•"
+            : o.type === "circle"
+            ? "◯"
+            : o.type === "line"
+            ? "╱"
+            : "／"
+        }</span><span>${escapeText(o.label)}</span><span class="object-sub">${
+          escapeText(o.type)
+        }</span></div>`,
+    ).join("");
+    all(".object-row").forEach((row) =>
+      row.onclick = () => {
+        selected = +row.dataset.id;
+        draw();
+      }
+    );
+    const o = objects.find((x) => x.id === selected),
+      box = $("#inspectContent");
+    if (!o) {
+      box.className = "inspect-empty";
+      box.textContent = "Select an object to see its details.";
+      return;
+    }
+    box.className = "inspect-grid";
+    const label = (id) =>
+      escapeText(objects.find((x) => x.id === id)?.label || "—");
+    let details = "";
+    if (o.type === "point") {
+      details = `<span>x</span><strong>${
+        o.x.toFixed(2)
+      }</strong><span>y</span><strong>${
+        displayY(o.y).toFixed(2)
+      }</strong><span>Constraint</span><strong>${
+        escapeText(o.dependency?.type || "free")
+      }</strong><span>Fixed</span><strong>${o.fixed ? "Yes" : "No"}</strong>`;
+    } else if (o.type === "polygon") {
+      details = `<span>Vertices</span><strong>${
+        o.points.map(label).join(", ")
+      }</strong>`;
+    } else if (o.type === "number") {
+      details = `<span>Value</span><strong>${o.value}</strong>`;
+    } else if (o.type === "expression") {
+      details = `<span>Expression</span><strong>${
+        escapeText(o.expression)
+      }</strong>`;
+    } else if (o.type === "text" || o.type === "comment") {
+      details = `<span>Text</span><strong>${escapeText(o.text)}</strong>`;
+    } else if (o.type === "image") {
+      details = `<span>Size</span><strong>${escapeText(o.width)} × ${
+        escapeText(o.height)
+      }</strong>`;
+    } else if (o.type === "length") {
+      details = `<span>Object</span><strong>${label(o.shape)}</strong>`;
+    } else if (o.type === "area") {
+      details = `<span>Object</span><strong>${label(o.polygon)}</strong>`;
+    } else if (o.type === "angle") {
+      details = `<span>Points</span><strong>${
+        [o.a, o.b, o.c].map(label).join(", ")
+      }</strong>`;
+    } else if (o.a != null && o.b != null) {
+      details = `<span>Points</span><strong>${label(o.a)}, ${
+        label(o.b)
+      }</strong>`;
+    }
+    box.innerHTML = `<span>Type</span><strong>${
+      escapeText(o.type)
+    }</strong>${details}`;
+  }
+  function addPoint(p, dependency = null) {
+    const n = objects.filter((o) => o.type === "point" && !o.hidden).length;
+    objects.push({
+      id: newId(),
+      type: "point",
+      label: String.fromCharCode(65 + n % 26) +
+        (n >= 26 ? Math.floor(n / 26) : ""),
+      x: p.x,
+      y: p.y,
+      ...(dependency ? { dependency } : {}),
+    });
+    draw();
+  }
+  function pointDependencies(o) {
+    const d = o.dependency;
+    if (!d) return null;
+    return d.points?.map((id) => objects.find((p) => p.id === id)) || null;
+  }
+  function nearest(p) {
+    let best = null, d = 12 / zoom;
+    for (const o of objects) {
+      if (o.type === "point" && !o.hidden && !o.invalid) {
+        let q = Math.hypot(o.x - p.x, o.y - p.y);
+        if (q < d) {
+          best = o;
+          d = q;
+        }
+      }
+    }
+    return best;
+  }
+  function pickAnnotation(p) {
+    for (const o of [...objects].reverse()) {
+      if (
+        ["text", "comment", "number", "expression", "image"].includes(o.type)
+      ) {
+        const width = o.type === "image"
+            ? o.width
+            : Math.max(45, String(o.text || o.name || "").length * 8 + 80) /
+              zoom,
+          height = o.type === "image"
+            ? o.height
+            : (18 + 15 * ((o.text || "").split("\n").length - 1)) / zoom;
+        if (
+          p.x >= o.x && p.x <= o.x + width &&
+          p.y >= o.y - (o.type === "image" ? 0 : 20 / zoom) &&
+          p.y <= o.y + height
+        ) return o;
+      }
+    }
+    return null;
+  }
+  const constrainable = [
+    "line",
+    "segment",
+    "ray",
+    "vector",
+    "circle",
+    "arc",
+    "ellipse",
+    "ellipsearc",
+    "polygon",
+    "inverseCurve",
+    "mappedCurve",
+  ];
+  function shapePoint(shape, t) {
+    if (shape.mappedDomain) {
+      const src = objects.find((o) => o.id === shape.mappedDomain.source);
+      return src
+        ? mapCoordinates(shapePoint(src, t), shape.mappedDomain.spec)
+        : null;
+    }
+    if (shape.inverseDomain) {
+      const src = objects.find((o) => o.id === shape.inverseDomain.source),
+        circle = objects.find((o) => o.id === shape.inverseDomain.circle);
+      return src && circle ? invertCoords(shapePoint(src, t), circle) : null;
+    }
+    if (shape.type === "polygon") {
+      const pts = shape.points.map((id) => objects.find((o) => o.id === id));
+      if (!pts.length || pts.some((p) => !p || p.invalid)) return null;
+      const i = Math.min(pts.length - 1, Math.max(0, Math.floor(t))),
+        f = Math.max(0, Math.min(1, t - i)),
+        a = pts[i],
+        b = pts[(i + 1) % pts.length];
+      return { x: a.x + f * (b.x - a.x), y: a.y + f * (b.y - a.y) };
+    }
+    const a = objects.find((o) => o.id === shape.a),
+      b = objects.find((o) => o.id === shape.b),
+      c = objects.find((o) => o.id === shape.c);
+    if (
+      !a || !b || a.invalid || b.invalid ||
+      ["arc", "ellipse", "ellipsearc"].includes(shape.type) && (!c || c.invalid)
+    ) return null;
+    if (shape.type === "circle") {
+      return {
+        x: a.x + Math.hypot(b.x - a.x, b.y - a.y) * Math.cos(t),
+        y: a.y + Math.hypot(b.x - a.x, b.y - a.y) * Math.sin(t),
+      };
+    }
+    if (shape.type === "ellipse" || shape.type === "ellipsearc") {
+      let angle = t;
+      if (shape.type === "ellipsearc") {
+        const end = objects.find((o) => o.id === shape.d),
+          ux = b.x - a.x,
+          uy = b.y - a.y,
+          vx = c.x - a.x,
+          vy = c.y - a.y,
+          det = ux * vy - uy * vx;
+        if (!end || end.invalid || Math.abs(det) < 1e-12) return null;
+        const x = end.x - a.x,
+          y = end.y - a.y,
+          mod = (v) => (v % (2 * Math.PI) + 2 * Math.PI) % (2 * Math.PI),
+          finish = Math.atan2((ux * y - uy * x) / det, (x * vy - y * vx) / det);
+        angle = (shape.anticlockwise ? -mod(-finish) : mod(finish)) * t;
+      }
+      return {
+        x: a.x + (b.x - a.x) * Math.cos(angle) + (c.x - a.x) * Math.sin(angle),
+        y: a.y + (b.y - a.y) * Math.cos(angle) + (c.y - a.y) * Math.sin(angle),
+      };
+    }
+    if (shape.type === "arc") {
+      const mod = (v) => (v % (2 * Math.PI) + 2 * Math.PI) % (2 * Math.PI),
+        start = Math.atan2(b.y - a.y, b.x - a.x),
+        end = Math.atan2(c.y - a.y, c.x - a.x),
+        sweep = shape.anticlockwise ? -mod(start - end) : mod(end - start),
+        angle = start + sweep * t,
+        r = Math.hypot(b.x - a.x, b.y - a.y);
+      return { x: a.x + r * Math.cos(angle), y: a.y + r * Math.sin(angle) };
+    }
+    return { x: a.x + t * (b.x - a.x), y: a.y + t * (b.y - a.y) };
+  }
+  function shapeParameter(shape, p) {
+    if (shape.mappedDomain) {
+      const src = objects.find((o) => o.id === shape.mappedDomain.source),
+        q = mapCoordinates(p, shape.mappedDomain.spec, true);
+      return src && q ? shapeParameter(src, q) : null;
+    }
+    if (shape.inverseDomain) {
+      const src = objects.find((o) => o.id === shape.inverseDomain.source),
+        circle = objects.find((o) => o.id === shape.inverseDomain.circle),
+        q = invertCoords(p, circle);
+      return src && q ? shapeParameter(src, q) : null;
+    }
+    if (shape.type === "polygon") {
+      const pts = shape.points.map((id) => objects.find((o) => o.id === id));
+      if (pts.length < 2 || pts.some((q) => !q || q.invalid)) return null;
+      let best = null, distance = Infinity;
+      for (let i = 0; i < pts.length; i++) {
+        const a = pts[i],
+          b = pts[(i + 1) % pts.length],
+          dx = b.x - a.x,
+          dy = b.y - a.y,
+          len = dx * dx + dy * dy;
+        if (!len) continue;
+        const t = Math.max(
+            0,
+            Math.min(1, ((p.x - a.x) * dx + (p.y - a.y) * dy) / len),
+          ),
+          d = Math.hypot(p.x - a.x - t * dx, p.y - a.y - t * dy);
+        if (d < distance) {
+          distance = d;
+          best = i + t;
+        }
+      }
+      return best;
+    }
+    const a = objects.find((o) => o.id === shape.a),
+      b = objects.find((o) => o.id === shape.b),
+      c = objects.find((o) => o.id === shape.c);
+    if (!a || !b) return null;
+    const dx = b.x - a.x, dy = b.y - a.y, len = dx * dx + dy * dy;
+    if (len < 1e-12) return null;
+    if (shape.type === "circle") return Math.atan2(p.y - a.y, p.x - a.x);
+    if (shape.type === "ellipse" || shape.type === "ellipsearc") {
+      if (!c) return null;
+      const vx = c.x - a.x, vy = c.y - a.y, det = dx * vy - dy * vx;
+      if (Math.abs(det) < 1e-12) return null;
+      const x = p.x - a.x, y = p.y - a.y;
+      const angle = Math.atan2(
+        (dx * y - dy * x) / det,
+        (x * vy - y * vx) / det,
+      );
+      if (shape.type === "ellipse") return angle;
+      const end = objects.find((o) => o.id === shape.d);
+      if (!end) return null;
+      const ex = end.x - a.x,
+        ey = end.y - a.y,
+        finish = Math.atan2(
+          (dx * ey - dy * ex) / det,
+          (ex * vy - ey * vx) / det,
+        ),
+        mod = (v) => (v % (2 * Math.PI) + 2 * Math.PI) % (2 * Math.PI),
+        sweep = shape.anticlockwise ? mod(-finish) : mod(finish),
+        offset = shape.anticlockwise ? mod(-angle) : mod(angle);
+      if (!sweep) return 0;
+      if (offset <= sweep) return offset / sweep;
+      return offset - sweep < 2 * Math.PI - offset ? 1 : 0;
+    }
+    if (shape.type === "arc") {
+      if (!c) return null;
+      const mod = (v) => (v % (2 * Math.PI) + 2 * Math.PI) % (2 * Math.PI),
+        start = Math.atan2(dy, dx),
+        end = Math.atan2(c.y - a.y, c.x - a.x),
+        angle = Math.atan2(p.y - a.y, p.x - a.x),
+        sweep = shape.anticlockwise ? mod(start - end) : mod(end - start),
+        offset = shape.anticlockwise ? mod(start - angle) : mod(angle - start);
+      if (!sweep) return 0;
+      if (offset <= sweep) return offset / sweep;
+      return mod(offset - sweep) < mod(2 * Math.PI - offset) ? 1 : 0;
+    }
+    let t = ((p.x - a.x) * dx + (p.y - a.y) * dy) / len;
+    if (["segment", "vector"].includes(shape.type)) {
+      t = Math.max(0, Math.min(1, t));
+    }
+    if (shape.type === "ray") t = Math.max(0, t);
+    return t;
+  }
+  function shapeContains(o, p) {
+    if (o.mappedDomain) {
+      const src = objects.find((x) => x.id === o.mappedDomain.source),
+        q = mapCoordinates(p, o.mappedDomain.spec, true);
+      return !!(src && q && shapeContains(src, q));
+    }
+    if (o.inverseDomain) {
+      const src = objects.find((x) => x.id === o.inverseDomain.source),
+        circle = objects.find((x) => x.id === o.inverseDomain.circle),
+        q = invertCoords(p, circle);
+      return !!(src && q && shapeContains(src, q));
+    }
+    if (o.type === "circle" || o.type === "line" || o.type === "ellipse") {
+      return true;
+    }
+    if (o.type === "ellipsearc") {
+      const a = objects.find((x) => x.id === o.a),
+        b = objects.find((x) => x.id === o.b),
+        c = objects.find((x) => x.id === o.c),
+        d = objects.find((x) => x.id === o.d);
+      if (
+        !a || !b || !c || !d || a.invalid || b.invalid || c.invalid || d.invalid
+      ) return false;
+      const ux = b.x - a.x,
+        uy = b.y - a.y,
+        vx = c.x - a.x,
+        vy = c.y - a.y,
+        det = ux * vy - uy * vx;
+      if (Math.abs(det) < 1e-12) return false;
+      const angle = (q) =>
+          Math.atan2(
+            (ux * (q.y - a.y) - uy * (q.x - a.x)) / det,
+            ((q.x - a.x) * vy - (q.y - a.y) * vx) / det,
+          ),
+        mod = (v) => (v % (2 * Math.PI) + 2 * Math.PI) % (2 * Math.PI),
+        at = angle(p),
+        end = angle(d);
+      return o.anticlockwise
+        ? mod(-at) <= mod(-end) + 1e-9
+        : mod(at) <= mod(end) + 1e-9;
+    }
+    if (o.type === "arc") {
+      const a = objects.find((x) => x.id === o.a),
+        b = objects.find((x) => x.id === o.b),
+        c = objects.find((x) => x.id === o.c);
+      if (!a || !b || !c || a.invalid || b.invalid || c.invalid) return false;
+      const mod = (t) => (t % (2 * Math.PI) + 2 * Math.PI) % (2 * Math.PI),
+        start = Math.atan2(b.y - a.y, b.x - a.x),
+        end = mod(Math.atan2(c.y - a.y, c.x - a.x) - start),
+        at = mod(Math.atan2(p.y - a.y, p.x - a.x) - start);
+      return o.anticlockwise ? mod(-at) <= mod(-end) + 1e-9 : at <= end + 1e-9;
+    }
+    const a = objects.find((x) => x.id === o.a),
+      b = objects.find((x) => x.id === o.b);
+    if (!a || !b) return false;
+    const dx = b.x - a.x, dy = b.y - a.y, len = dx * dx + dy * dy;
+    if (len < 1e-16) return false;
+    const t = ((p.x - a.x) * dx + (p.y - a.y) * dy) / len;
+    return t >= -1e-9 &&
+      (!["segment", "vector"].includes(o.type) || t <= 1 + 1e-9);
+  }
+  function pickShape(p) {
+    for (const o of [...objects].reverse()) {
+      if (
+        !o.hidden &&
+        ![
+          "point",
+          "distance",
+          "length",
+          "angle",
+          "text",
+          "comment",
+          "area",
+          "image",
+          "number",
+          "expression",
+        ].includes(o.type)
+      ) {
+        if (o.type === "mappedCurve") {
+          let prev = null;
+          for (let i = 0; i <= 512; i++) {
+            const q = parametricPosition(o, i / 512);
+            if (q && prev) {
+              const dx = q.x - prev.x,
+                dy = q.y - prev.y,
+                len = dx * dx + dy * dy;
+              if (len) {
+                const u = Math.max(
+                  0,
+                  Math.min(
+                    1,
+                    ((p.x - prev.x) * dx + (p.y - prev.y) * dy) / len,
+                  ),
+                );
+                if (
+                  Math.hypot(p.x - prev.x - u * dx, p.y - prev.y - u * dy) <
+                    9 / zoom
+                ) return o;
+              }
+            }
+            prev = q;
+          }
+          continue;
+        }
+        if (o.type === "inverseCurve") {
+          const source = objects.find((x) => x.id === o.inverseDomain.source),
+            circle = objects.find((x) => x.id === o.inverseDomain.circle);
+          if (!source || !circle) continue;
+          let prev = null;
+          for (let i = 0; i <= 512; i++) {
+            const q = parametricPosition(o, i / 512);
+            if (q && prev) {
+              const dx = q.x - prev.x,
+                dy = q.y - prev.y,
+                len = dx * dx + dy * dy;
+              if (len) {
+                const u = Math.max(
+                  0,
+                  Math.min(
+                    1,
+                    ((p.x - prev.x) * dx + (p.y - prev.y) * dy) / len,
+                  ),
+                );
+                if (
+                  Math.hypot(p.x - prev.x - u * dx, p.y - prev.y - u * dy) <
+                    9 / zoom
+                ) return o;
+              }
+            }
+            prev = q;
+          }
+          continue;
+        }
+        if (o.type === "ellipse" || o.type === "ellipsearc") {
+          const a = objects.find((x) => x.id === o.a),
+            b = objects.find((x) => x.id === o.b),
+            c = objects.find((x) => x.id === o.c);
+          if (!a || !b || !c || a.invalid || b.invalid || c.invalid) continue;
+          const ux = b.x - a.x,
+            uy = b.y - a.y,
+            vx = c.x - a.x,
+            vy = c.y - a.y,
+            det = ux * vy - uy * vx;
+          if (Math.abs(det) < 1e-9) continue;
+          const x = p.x - a.x,
+            y = p.y - a.y,
+            t = (x * vy - y * vx) / det,
+            u = (ux * y - uy * x) / det;
+          if (
+            Math.abs(Math.hypot(t, u) - 1) *
+                Math.min(Math.hypot(ux, uy), Math.hypot(vx, vy)) < 9 / zoom
+          ) {
+            if (o.type === "ellipse") return o;
+            const end = objects.find((x) => x.id === o.d);
+            if (!end) continue;
+            const mod = (v) =>
+                (v % (2 * Math.PI) + 2 * Math.PI) % (2 * Math.PI),
+              x = end.x - a.x,
+              y = end.y - a.y,
+              finish = Math.atan2(
+                (ux * y - uy * x) / det,
+                (x * vy - y * vx) / det,
+              ),
+              angle = Math.atan2(u, t);
+            if (
+              o.anticlockwise
+                ? mod(-angle) <= mod(-finish) + 1e-9
+                : mod(angle) <= mod(finish) + 1e-9
+            ) return o;
+          }
+          continue;
+        }
+        if (o.type === "polygon") {
+          const pts = o.points.map((id) => objects.find((x) => x.id === id));
+          if (pts.some((x) => !x || x.invalid)) continue;
+          for (let i = 0; i < pts.length; i++) {
+            const a = pts[i],
+              b = pts[(i + 1) % pts.length],
+              dx = b.x - a.x,
+              dy = b.y - a.y,
+              den = dx * dx + dy * dy;
+            if (!den) continue;
+            const t = Math.max(
+              0,
+              Math.min(1, ((p.x - a.x) * dx + (p.y - a.y) * dy) / den),
+            );
+            if (Math.hypot(p.x - a.x - t * dx, p.y - a.y - t * dy) < 9 / zoom) {
+              return o;
+            }
+          }
+          continue;
+        }
+        const a = objects.find((x) => x.id === o.a),
+          b = objects.find((x) => x.id === o.b);
+        if (!a || !b || a.invalid || b.invalid || !shapeContains(o, p)) {
+          continue;
+        }
+        let d = ["circle", "arc"].includes(o.type)
+          ? Math.abs(
+            Math.hypot(p.x - a.x, p.y - a.y) - Math.hypot(a.x - b.x, a.y - b.y),
+          )
+          : Math.abs(
+            (b.y - a.y) * p.x - (b.x - a.x) * p.y + b.x * a.y - b.y * a.x,
+          ) / Math.hypot(b.x - a.x, b.y - a.y);
+        if (d < 9 / zoom) return o;
+      }
+    }
+    return null;
+  }
+  function lineOverlap(first, second) {
+    if (
+      first.inverseDomain || second.inverseDomain ||
+      !["line", "ray", "segment", "vector"].includes(first.type) ||
+      !["line", "ray", "segment", "vector"].includes(second.type)
+    ) return null;
+    const a = objects.find((o) => o.id === first.a),
+      b = objects.find((o) => o.id === first.b),
+      c = objects.find((o) => o.id === second.a),
+      d = objects.find((o) => o.id === second.b);
+    if (
+      !a || !b || !c || !d || a.invalid || b.invalid || c.invalid || d.invalid
+    ) return null;
+    const dx = b.x - a.x,
+      dy = b.y - a.y,
+      ex = d.x - c.x,
+      ey = d.y - c.y,
+      len = dx * dx + dy * dy,
+      other = ex * ex + ey * ey;
+    if (
+      len < 1e-20 || other < 1e-20 ||
+      Math.abs(dx * ey - dy * ex) > 1e-10 * Math.sqrt(len * other) ||
+      Math.abs((c.x - a.x) * dy - (c.y - a.y) * dx) >
+        1e-10 * Math.sqrt(len) * Math.max(1, Math.hypot(c.x - a.x, c.y - a.y))
+    ) return null;
+    const start = ((c.x - a.x) * dx + (c.y - a.y) * dy) / len,
+      end = ((d.x - a.x) * dx + (d.y - a.y) * dy) / len,
+      firstRange = first.type === "line"
+        ? [-Infinity, Infinity]
+        : first.type === "ray"
+        ? [0, Infinity]
+        : [0, 1],
+      secondRange = second.type === "line"
+        ? [-Infinity, Infinity]
+        : second.type === "ray"
+        ? (end >= start ? [start, Infinity] : [-Infinity, start])
+        : [Math.min(start, end), Math.max(start, end)];
+    return {
+      lo: Math.max(firstRange[0], secondRange[0]),
+      hi: Math.min(firstRange[1], secondRange[1]),
+      a,
+      dx,
+      dy,
+    };
+  }
+  function overlapStatus(a, b) {
+    const line = lineOverlap(a, b);
+    if (line && line.hi - line.lo > 1e-9) return true;
+    if (
+      a.type === "circle" && b.type === "circle" && !a.inverseDomain &&
+      !b.inverseDomain
+    ) {
+      const A = objects.find((o) => o.id === a.a),
+        B = objects.find((o) => o.id === a.b),
+        C = objects.find((o) => o.id === b.a),
+        D = objects.find((o) => o.id === b.b);
+      if (
+        !A || !B || !C || !D || A.invalid || B.invalid || C.invalid || D.invalid
+      ) return false;
+      const r = Math.hypot(B.x - A.x, B.y - A.y),
+        s = Math.hypot(D.x - C.x, D.y - C.y),
+        scale = Math.max(1, r, s);
+      return Math.hypot(A.x - C.x, A.y - C.y) < 1e-10 * scale &&
+        Math.abs(r - s) < 1e-10 * scale;
+    }
+    return false;
+  }
+  function supportsIntersection(a, b) {
+    return DynaRational.canIntersect(
+      a,
+      b,
+      (id) => objects.find((o) => o.id === id),
+    );
+  }
+
+  function previewIntersections(first, second) {
+    if (
+      previewCache && previewCache.first === first.id &&
+      previewCache.second === second.id
+    ) return previewCache.points;
+    const points = intersections(first, second);
+    previewCache = { first: first.id, second: second.id, points };
+    return points;
+  }
+  function intersections(o1, o2) {
+    return rawIntersections(o1, o2).filter((p) =>
+      shapeContains(o1, p) && shapeContains(o2, p)
+    );
+  }
+  function describeConic(o) {
+    const c = objects.find((p) => p.id === o.a),
+      edge = objects.find((p) => p.id === o.b),
+      v = objects.find((p) => p.id === o.c);
+    if (!c || !edge || c.invalid || edge.invalid) return null;
+    if (["circle", "arc"].includes(o.type)) {
+      const r = Math.hypot(edge.x - c.x, edge.y - c.y);
+      return { center: c, u: { x: r, y: 0 }, v: { x: 0, y: r } };
+    }
+    if (!v || v.invalid) return null;
+    return {
+      center: c,
+      u: { x: edge.x - c.x, y: edge.y - c.y },
+      v: { x: v.x - c.x, y: v.y - c.y },
+    };
+  }
+  function inverseSupportingCurve(shape, circle) {
+    const a = objects.find((o) => o.id === shape.a),
+      b = objects.find((o) => o.id === shape.b),
+      c = objects.find((o) => o.id === circle.a),
+      r = objects.find((o) => o.id === circle.b);
+    if (
+      !a || !b || !c || !r || a.invalid || b.invalid || c.invalid || r.invalid
+    ) return null;
+    const k = (r.x - c.x) ** 2 + (r.y - c.y) ** 2;
+    if (k < 1e-20) return null;
+    let center, radius;
+    if (["circle", "arc"].includes(shape.type)) {
+      const dx = a.x - c.x,
+        dy = a.y - c.y,
+        rr = (b.x - a.x) ** 2 + (b.y - a.y) ** 2,
+        dist = dx * dx + dy * dy,
+        d = dist - rr;
+      if (Math.abs(d) < 1e-9) {
+        if (!dist) return null;
+        const p = {
+          x: c.x + k * dx / (2 * dist),
+          y: c.y + k * dy / (2 * dist),
+        };
+        return { line: [p, { x: p.x - dy, y: p.y + dx }] };
+      }
+      center = { x: c.x + k * dx / d, y: c.y + k * dy / d };
+      radius = Math.abs(k * Math.sqrt(rr) / d);
+    } else {
+      const dx = b.x - a.x, dy = b.y - a.y, len = dx * dx + dy * dy;
+      if (!len) return null;
+      const t = ((c.x - a.x) * dx + (c.y - a.y) * dy) / len,
+        fx = a.x + t * dx - c.x,
+        fy = a.y + t * dy - c.y,
+        dist = fx * fx + fy * fy;
+      if (dist < 1e-12) return { line: [a, b] };
+      center = { x: c.x + k * fx / (2 * dist), y: c.y + k * fy / (2 * dist) };
+      radius = k / (2 * Math.sqrt(dist));
+    }
+    return {
+      conic: { center, u: { x: radius, y: 0 }, v: { x: 0, y: radius } },
+    };
+  }
+  function rawIntersections(o1, o2) {
+    if (o1.type === "mappedCurve" || o2.type === "mappedCurve") {
+      if (o1.type === "mappedCurve" && o2.type === "mappedCurve") {
+        if (
+          JSON.stringify(o1.mappedDomain.spec) !==
+            JSON.stringify(o2.mappedDomain.spec)
+        ) {
+          return DynaRational.intersect(
+            o1,
+            o2,
+            (id) => objects.find((o) => o.id === id),
+            mapCoordinates,
+          ) || [];
+        }
+        const a = objects.find((o) => o.id === o1.mappedDomain.source),
+          b = objects.find((o) => o.id === o2.mappedDomain.source);
+        return a && b
+          ? rawIntersections(a, b).map((p) =>
+            mapCoordinates(p, o1.mappedDomain.spec)
+          ).filter(Boolean)
+          : [];
+      }
+      const mapped = o1.type === "mappedCurve" ? o1 : o2,
+        other = o1.type === "mappedCurve" ? o2 : o1;
+      if (
+        ![
+          "line",
+          "segment",
+          "ray",
+          "vector",
+          "circle",
+          "arc",
+          "ellipse",
+          "ellipsearc",
+        ].includes(other.type)
+      ) {
+        return DynaRational.intersect(
+          o1,
+          o2,
+          (id) => objects.find((o) => o.id === id),
+          mapCoordinates,
+        ) || [];
+      }
+      const spec = mapped.mappedDomain.spec,
+        isConic = ["circle", "arc", "ellipse", "ellipsearc"].includes(
+          other.type,
+        ),
+        source = objects.find((o) => o.id === mapped.mappedDomain.source),
+        a = objects.find((o) => o.id === other.a),
+        b = objects.find((o) => o.id === other.b),
+        c = objects.find((o) => o.id === other.c);
+      if (!source || !a || !b) return [];
+      const third = ["circle", "arc"].includes(other.type)
+          ? { x: a.x - (b.y - a.y), y: a.y + (b.x - a.x) }
+          : c,
+        p = mapCoordinates(a, spec, true),
+        q = mapCoordinates(b, spec, true),
+        r = isConic && third ? mapCoordinates(third, spec, true) : null;
+      if (!p || !q || (isConic && !r)) return [];
+      const aid = Symbol("a"),
+        bid = Symbol("b"),
+        cid = Symbol("c"),
+        temp = [{ id: aid, type: "point", x: p.x, y: p.y }, {
+          id: bid,
+          type: "point",
+          x: q.x,
+          y: q.y,
+        }];
+      if (isConic) temp.push({ id: cid, type: "point", x: r.x, y: r.y });
+      objects.push(...temp);
+      try {
+        return rawIntersections(source, {
+          type: isConic ? "ellipse" : "line",
+          a: aid,
+          b: bid,
+          c: cid,
+        }).map((x) => mapCoordinates(x, spec)).filter(Boolean);
+      } finally {
+        objects.splice(objects.length - temp.length, temp.length);
+      }
+    }
+
+    function collapsedInverse(o) {
+      if (o.type !== "inverseCurve") return o;
+      const parent = objects.find((p) => p.id === o.inverseDomain.source);
+      return parent?.type === "inverseCurve" &&
+          parent.inverseDomain.circle === o.inverseDomain.circle
+        ? objects.find((p) => p.id === parent.inverseDomain.source) || o
+        : o;
+    }
+    const collapsed1 = collapsedInverse(o1), collapsed2 = collapsedInverse(o2);
+    if (collapsed1 !== o1 || collapsed2 !== o2) {
+      return rawIntersections(collapsed1, collapsed2);
+    }
+    if (o1.type === "inverseCurve" || o2.type === "inverseCurve") {
+      if (o1.type === "inverseCurve" && o2.type === "inverseCurve") {
+        if (o1.inverseDomain.circle !== o2.inverseDomain.circle) {
+          return DynaRational.intersect(
+            o1,
+            o2,
+            (id) => objects.find((o) => o.id === id),
+            mapCoordinates,
+          ) || [];
+        }
+        const a = objects.find((o) => o.id === o1.inverseDomain.source),
+          b = objects.find((o) => o.id === o2.inverseDomain.source),
+          circle = objects.find((o) => o.id === o1.inverseDomain.circle),
+          first = a && describeConic(a),
+          second = b && describeConic(b);
+        return first && second && circle
+          ? DynaGeometry.intersectConics(first, second).map((p) =>
+            invertCoords(p, circle)
+          ).filter(Boolean)
+          : (DynaRational.intersect(
+            o1,
+            o2,
+            (id) => objects.find((o) => o.id === id),
+            mapCoordinates,
+          ) || []);
+      }
+      const inverse = o1.type === "inverseCurve" ? o1 : o2,
+        other = o1.type === "inverseCurve" ? o2 : o1;
+      if (
+        ![
+          "line",
+          "segment",
+          "ray",
+          "vector",
+          "circle",
+          "arc",
+          "ellipse",
+          "ellipsearc",
+        ].includes(other.type)
+      ) return [];
+      const source = objects.find((o) => o.id === inverse.inverseDomain.source),
+        circle = objects.find((o) => o.id === inverse.inverseDomain.circle),
+        base = source && describeConic(source);
+      if (!base || !circle) {
+        return DynaRational.intersect(
+          o1,
+          o2,
+          (id) => objects.find((o) => o.id === id),
+          mapCoordinates,
+        ) || [];
+      }
+      if (["ellipse", "ellipsearc"].includes(other.type)) {
+        const target = describeConic(other),
+          center = objects.find((o) => o.id === circle.a),
+          edge = objects.find((o) => o.id === circle.b);
+        return target && center && edge
+          ? DynaGeometry.intersectInvertedConic(base, {
+            center,
+            radius: Math.hypot(edge.x - center.x, edge.y - center.y),
+          }, target)
+          : [];
+      }
+      const mapped = inverseSupportingCurve(other, circle);
+      if (!mapped) return [];
+      const points = mapped.line
+        ? DynaGeometry.intersectConicLine(base, ...mapped.line)
+        : DynaGeometry.intersectConics(base, mapped.conic);
+      return points.map((p) => invertCoords(p, circle)).filter(Boolean);
+    }
+    const A = objects.find((o) => o.id === o1.a),
+      B = objects.find((o) => o.id === o1.b),
+      C = objects.find((o) => o.id === o2.a),
+      D = objects.find((o) => o.id === o2.b);
+    if (
+      !A || !B || !C || !D || A.invalid || B.invalid || C.invalid || D.invalid
+    ) return [];
+    const ellipse1 = ["ellipse", "ellipsearc"].includes(o1.type),
+      ellipse2 = ["ellipse", "ellipsearc"].includes(o2.type);
+    if (ellipse1 || ellipse2) {
+      if (
+        ellipse1 && ellipse2 ||
+        ["circle", "arc"].includes((ellipse1 ? o2 : o1).type)
+      ) {
+        const conic = (o) => {
+          const c = objects.find((p) => p.id === o.a),
+            edge = objects.find((p) => p.id === o.b),
+            v = objects.find((p) => p.id === o.c);
+          if (!c || !edge || c.invalid || edge.invalid) return null;
+          if (["circle", "arc"].includes(o.type)) {
+            const r = Math.hypot(edge.x - c.x, edge.y - c.y);
+            return { center: c, u: { x: r, y: 0 }, v: { x: 0, y: r } };
+          }
+          if (!v || v.invalid) return null;
+          return {
+            center: c,
+            u: { x: edge.x - c.x, y: edge.y - c.y },
+            v: { x: v.x - c.x, y: v.y - c.y },
+          };
+        };
+        const first = conic(o1), second = conic(o2);
+        return first && second
+          ? DynaGeometry.intersectConics(first, second)
+          : [];
+      }
+      const ellipse = ellipse1 ? o1 : o2,
+        line = ellipse1 ? o2 : o1,
+        center = objects.find((o) => o.id === ellipse.a),
+        axis1 = objects.find((o) => o.id === ellipse.b),
+        axis2 = objects.find((o) => o.id === ellipse.c),
+        p = objects.find((o) => o.id === line.a),
+        q = objects.find((o) => o.id === line.b);
+      if (
+        !center || !axis1 || !axis2 || !p || !q || center.invalid ||
+        axis1.invalid || axis2.invalid || p.invalid || q.invalid
+      ) return [];
+      const ux = axis1.x - center.x,
+        uy = axis1.y - center.y,
+        vx = axis2.x - center.x,
+        vy = axis2.y - center.y,
+        det = ux * vy - uy * vx;
+      if (Math.abs(det) < 1e-12) return [];
+      const x = p.x - center.x,
+        y = p.y - center.y,
+        dx = q.x - p.x,
+        dy = q.y - p.y,
+        px = (x * vy - y * vx) / det,
+        py = (ux * y - uy * x) / det,
+        vpx = (dx * vy - dy * vx) / det,
+        vpy = (ux * dy - uy * dx) / det,
+        aa = vpx * vpx + vpy * vpy,
+        bb = 2 * (px * vpx + py * vpy),
+        cc = px * px + py * py - 1,
+        disc = bb * bb - 4 * aa * cc;
+      if (aa < 1e-20 || disc < -1e-9) return [];
+      const root = Math.sqrt(Math.max(0, disc)),
+        ts = disc < 1e-9
+          ? [-bb / (2 * aa)]
+          : [(-bb - root) / (2 * aa), (-bb + root) / (2 * aa)];
+      return ts.map((t) => ({ x: p.x + t * dx, y: p.y + t * dy }));
+    }
+    const circ1 = ["circle", "arc"].includes(o1.type),
+      circ2 = ["circle", "arc"].includes(o2.type);
+    if (!circ1 && !circ2) {
+      const den = (B.x - A.x) * (D.y - C.y) - (B.y - A.y) * (D.x - C.x);
+      const norm1 = Math.hypot(B.x - A.x, B.y - A.y),
+        norm2 = Math.hypot(D.x - C.x, D.y - C.y);
+      if (norm1 < 1e-12 || norm2 < 1e-12) return [];
+      if (Math.abs(den) < 1e-12 * norm1 * norm2) {
+        const overlap = lineOverlap(o1, o2);
+        if (
+          overlap && Number.isFinite(overlap.lo) &&
+          Number.isFinite(overlap.hi) &&
+          Math.abs(overlap.hi - overlap.lo) <= 1e-9
+        ) {
+          return [{
+            x: overlap.a.x + overlap.lo * overlap.dx,
+            y: overlap.a.y + overlap.lo * overlap.dy,
+          }];
+        }
+        return [];
+      }
+      const t = ((C.x - A.x) * (D.y - C.y) - (C.y - A.y) * (D.x - C.x)) / den;
+      return [{ x: A.x + t * (B.x - A.x), y: A.y + t * (B.y - A.y) }];
+    }
+    const circleLine = (center, radius, P, Q) => {
+      const dx = Q.x - P.x,
+        dy = Q.y - P.y,
+        fx = P.x - center.x,
+        fy = P.y - center.y,
+        aa = dx * dx + dy * dy;
+      if (!aa) return [];
+      const bb = 2 * (fx * dx + fy * dy),
+        cc = fx * fx + fy * fy - radius * radius,
+        disc = bb * bb - 4 * aa * cc;
+      if (disc < -1e-9) return [];
+      const root = Math.sqrt(Math.max(0, disc)),
+        ts = disc < 1e-9
+          ? [-bb / (2 * aa)]
+          : [(-bb - root) / (2 * aa), (-bb + root) / (2 * aa)];
+      return ts.map((t) => ({ x: P.x + t * dx, y: P.y + t * dy }));
+    };
+    if (circ1 !== circ2) {
+      const circle = circ1
+          ? { c: A, r: Math.hypot(B.x - A.x, B.y - A.y) }
+          : { c: C, r: Math.hypot(D.x - C.x, D.y - C.y) },
+        P = circ1 ? C : A,
+        Q = circ1 ? D : B;
+      return circleLine(circle.c, circle.r, P, Q);
+    }
+    const r0 = Math.hypot(B.x - A.x, B.y - A.y),
+      r1 = Math.hypot(D.x - C.x, D.y - C.y),
+      dx = C.x - A.x,
+      dy = C.y - A.y,
+      dist = Math.hypot(dx, dy);
+    if (
+      dist < 1e-9 || dist > r0 + r1 + 1e-9 || dist < Math.abs(r0 - r1) - 1e-9
+    ) return [];
+    const along = (r0 * r0 - r1 * r1 + dist * dist) / (2 * dist),
+      height = Math.sqrt(Math.max(0, r0 * r0 - along * along)),
+      ux = dx / dist,
+      uy = dy / dist,
+      base = { x: A.x + along * ux, y: A.y + along * uy };
+    return height < 1e-9
+      ? [base]
+      : [{ x: base.x - height * uy, y: base.y + height * ux }, {
+        x: base.x + height * uy,
+        y: base.y - height * ux,
+      }];
+  }
+  function invertCoords(p, circle) {
+    const c = objects.find((o) => o.id === circle?.a),
+      edge = objects.find((o) => o.id === circle?.b);
+    if (!p || !c || !edge || c.invalid || edge.invalid) return null;
+    const dx = p.x - c.x,
+      dy = p.y - c.y,
+      d = dx * dx + dy * dy,
+      k = (edge.x - c.x) ** 2 + (edge.y - c.y) ** 2;
+    if (d < 1e-20 || k < 1e-20) return null;
+    return { x: c.x + k * dx / d, y: c.y + k * dy / d };
+  }
+  function drawInverseDomain(o, hot) {
+    drawParametric(o, hot);
+  }
+  function mapCoordinates(p, spec, inverse = false) {
+    if (!p || !spec) return null;
+    let x = p.x, y = p.y;
+    const c = objects.find((o) => o.id === spec.center),
+      from = objects.find((o) => o.id === spec.from),
+      to = objects.find((o) => o.id === spec.to),
+      line = objects.find((o) => o.id === spec.line),
+      a = objects.find((o) => o.id === line?.a),
+      b = objects.find((o) => o.id === line?.b);
+    if (spec.kind === "affine") {
+      const m = spec.matrix;
+      if (inverse) {
+        const det = m[0] * m[3] - m[1] * m[2];
+        if (!det) return null;
+        const X = x - m[4], Y = y - m[5];
+        x = (m[3] * X - m[1] * Y) / det;
+        y = (-m[2] * X + m[0] * Y) / det;
+      } else {
+        const X = m[0] * x + m[1] * y + m[4], Y = m[2] * x + m[3] * y + m[5];
+        x = X;
+        y = Y;
+      }
+    } else if (spec.kind === "translate") {
+      if (!from || !to || from.invalid || to.invalid) return null;
+      const sign = inverse ? -1 : 1;
+      x += sign * (to.x - from.x);
+      y += sign * (to.y - from.y);
+    } else if (spec.kind === "reflect") {
+      if (!a || !b || a.invalid || b.invalid) return null;
+      const dx = b.x - a.x, dy = b.y - a.y, len = dx * dx + dy * dy;
+      if (!len) return null;
+      const t = ((x - a.x) * dx + (y - a.y) * dy) / len;
+      x = 2 * (a.x + t * dx) - x;
+      y = 2 * (a.y + t * dy) - y;
+    } else {
+      if (!c || c.invalid) return null;
+      const dx = x - c.x, dy = y - c.y;
+      if (spec.kind === "reflectpoint") {
+        x = c.x - dx;
+        y = c.y - dy;
+      } else if (spec.kind === "rotate") {
+        const angle = (inverse ? -1 : 1) * spec.value * Math.PI / 180;
+        x = c.x + dx * Math.cos(angle) - dy * Math.sin(angle);
+        y = c.y + dx * Math.sin(angle) + dy * Math.cos(angle);
+      } else if (spec.kind === "dilate") {
+        if (!spec.value) return null;
+        const scale = inverse ? 1 / spec.value : spec.value;
+        x = c.x + dx * scale;
+        y = c.y + dy * scale;
+      } else return null;
+    }
+    return Number.isFinite(x) && Number.isFinite(y) ? { x, y } : null;
+  }
+  function parametricRoot(shape) {
+    const seen = new Set();
+    while (shape && (shape.inverseDomain || shape.mappedDomain)) {
+      if (seen.has(shape.id)) return null;
+      seen.add(shape.id);
+      shape = objects.find((o) =>
+        o.id === (shape.inverseDomain || shape.mappedDomain).source
+      );
+    }
+    return shape;
+  }
+  function parametricPosition(shape, u) {
+    const root = parametricRoot(shape);
+    if (!root) return null;
+    const t = root.type === "ray"
+      ? (u === 1 ? 1e9 : u / (1 - u))
+      : root.type === "ellipse"
+      ? 2 * Math.PI * u
+      : u;
+    return shapePoint(shape, t);
+  }
+  function drawParametric(shape, hot) {
+    ctx.beginPath();
+    let previous = null;
+    const limit = 4 * Math.hypot(canvas.clientWidth, canvas.clientHeight) /
+      zoom;
+    for (let i = 0; i <= 512; i++) {
+      const q = parametricPosition(shape, i / 512);
+      if (!q || !Number.isFinite(q.x) || !Number.isFinite(q.y)) {
+        previous = null;
+        continue;
+      }
+      if (!previous || Math.hypot(q.x - previous.x, q.y - previous.y) > limit) {
+        ctx.moveTo(q.x, q.y);
+      } else ctx.lineTo(q.x, q.y);
+      previous = q;
+    }
+    ctx.strokeStyle = hot ? "#d18b55" : "#597c82";
+    ctx.lineWidth = (hot ? 3 : 1.7) / zoom;
+    ctx.stroke();
+  }
+  function invertObject(source, circle) {
+    if (
+      ["ellipse", "ellipsearc", "inverseCurve", "mappedCurve"].includes(
+        source.type,
+      )
+    ) {
+      objects.push({
+        id: newId(),
+        type: "inverseCurve",
+        label: source.label + "⁻¹",
+        inverseDomain: { source: source.id, circle: circle.id },
+      });
+      return true;
+    }
+    if (source.type === "polygon") {
+      for (let i = 0; i < source.points.length; i++) {
+        const edge = {
+          id: newId(),
+          type: "segment",
+          hidden: true,
+          label: source.label + " edge " + (i + 1),
+          a: source.points[i],
+          b: source.points[(i + 1) % source.points.length],
+        };
+        objects.push(edge);
+        invertObject(edge, circle);
+      }
+      return true;
+    }
+    if (source.type === "point") {
+      addPoint({ x: source.x, y: source.y }, {
+        type: "inversion",
+        source: source.id,
+        circle: circle.id,
+      });
+      return true;
+    }
+    if (
+      !["line", "circle", "segment", "ray", "vector", "arc"].includes(
+        source.type,
+      )
+    ) return false;
+    const id = newId(),
+      a = {
+        id: newId(),
+        type: "point",
+        hidden: true,
+        label: "",
+        x: 0,
+        y: 0,
+        dependency: {
+          type: "inverseShape",
+          source: source.id,
+          circle: circle.id,
+          result: id,
+          endpoint: false,
+        },
+      },
+      b = {
+        id: newId(),
+        type: "point",
+        hidden: true,
+        label: "",
+        x: 0,
+        y: 0,
+        dependency: {
+          type: "inverseShape",
+          source: source.id,
+          circle: circle.id,
+          result: id,
+          endpoint: true,
+        },
+      };
+    objects.push(a, b, {
+      id,
+      type: "circle",
+      label: source.label + "⁻¹",
+      a: a.id,
+      b: b.id,
+      ...((source.inverseDomain ||
+          ["segment", "ray", "vector", "arc"].includes(source.type))
+        ? { inverseDomain: { source: source.id, circle: circle.id } }
+        : {}),
+    });
+    return true;
+  }
+  function transformPoint(source, spec, hidden) {
+    const n = objects.filter((o) => o.type === "point" && !o.hidden).length;
+    const point = {
+      id: newId(),
+      type: "point",
+      label: hidden ? "" : String.fromCharCode(65 + n % 26) +
+        (n >= 26 ? Math.floor(n / 26) : ""),
+      hidden,
+      x: source.x,
+      y: source.y,
+      dependency: { type: "transform", source: source.id, ...spec },
+    };
+    objects.push(point);
+    return point;
+  }
+  function transformObject(source, spec) {
+    if (
+      source.inverseDomain || source.type === "inverseCurve" ||
+      source.type === "mappedCurve"
+    ) {
+      objects.push({
+        id: newId(),
+        type: "mappedCurve",
+        label: source.label + "′",
+        mappedDomain: { source: source.id, spec },
+      });
+      return;
+    }
+    if (source.type === "point") {
+      transformPoint(source, spec, false);
+      return;
+    }
+    let ids = source.type === "polygon"
+      ? source.points
+      : source.type === "ellipsearc"
+      ? [source.a, source.b, source.c, source.d]
+      : ["ellipse", "arc"].includes(source.type)
+      ? [source.a, source.b, source.c]
+      : [source.a, source.b];
+    if (["circle", "arc"].includes(source.type) && spec.kind === "affine") {
+      const quarter = {
+        id: newId(),
+        type: "point",
+        hidden: true,
+        label: "",
+        x: 0,
+        y: 0,
+        dependency: { type: "quarter", a: source.a, b: source.b },
+      };
+      objects.push(quarter);
+      updateDerivedPoints();
+      ids = source.type === "arc"
+        ? [source.a, source.b, quarter.id, source.c]
+        : [source.a, source.b, quarter.id];
+    }
+    const refs = ids.map((id) => objects.find((o) => o.id === id));
+    if (refs.some((p) => !p || p.type !== "point")) return;
+    const mapped = refs.map((p) => transformPoint(p, spec, true));
+    const copy = {
+      id: newId(),
+      type: source.type === "circle" && spec.kind === "affine"
+        ? "ellipse"
+        : source.type === "arc" && spec.kind === "affine"
+        ? "ellipsearc"
+        : source.type,
+      label: source.label + "′",
+    };
+    if (source.type === "polygon") copy.points = mapped.map((p) => p.id);
+    else [copy.a, copy.b, copy.c, copy.d] = mapped.map((p) => p.id);
+    if (["arc", "ellipsearc"].includes(source.type)) {
+      copy.anticlockwise = source.type === "arc" && spec.kind === "reflect"
+        ? !source.anticlockwise
+        : !!source.anticlockwise;
+    }
+    objects.push(copy);
+  }
+  function parentIds(object) {
+    const dep = object.dependency || {}, ids = [];
+    for (const key of ["a", "b", "c", "d", "polygon", "shape"]) {
+      if (object[key] != null) ids.push(object[key]);
+    }
+    if (object.inverseDomain) {
+      ids.push(object.inverseDomain.source, object.inverseDomain.circle);
+    }
+    if (object.mappedDomain) {
+      ids.push(object.mappedDomain.source);
+      for (const key of ["center", "from", "to", "line"]) {
+        if (object.mappedDomain.spec[key] != null) {
+          ids.push(object.mappedDomain.spec[key]);
+        }
+      }
+    }
+    if (Array.isArray(object.points)) ids.push(...object.points);
+    for (
+      const key of [
+        "point",
+        "center",
+        "line",
+        "object",
+        "source",
+        "from",
+        "to",
+        "a",
+        "b",
+        "circle",
+        "curve",
+      ]
+    ) if (dep[key] != null) ids.push(dep[key]);
+    for (const key of ["points", "objects", "circles"]) {
+      if (Array.isArray(dep[key])) ids.push(...dep[key]);
+    }
+    return ids;
+  }
+  function dependsOn(object, id, seen = new Set()) {
+    if (!object || seen.has(object.id)) return false;
+    if (object.id === id) return true;
+    seen.add(object.id);
+    return parentIds(object).some((parent) =>
+      dependsOn(objects.find((o) => o.id === parent), id, seen)
+    );
+  }
+  function dependencyOrder() {
+    const result = [], done = new Set(), visiting = new Set();
+    function visit(o) {
+      if (done.has(o.id)) return;
+      if (visiting.has(o.id)) {
+        o.invalid = true;
+        return;
+      }
+      visiting.add(o.id);
+      for (const id of parentIds(o)) {
+        const parent = objects.find((p) => p.id === id);
+        if (parent) visit(parent);
+      }
+      visiting.delete(o.id);
+      done.add(o.id);
+      result.push(o);
+    }
+    for (const o of objects) visit(o);
+    return result;
+  }
+  function updateDerivedPoints() {
+    for (const point of dependencyOrder()) {
+      if (!point.dependency) continue;
+      const dep = point.dependency;
+      if (dep.type === "radical") {
+        const first = objects.find((o) => o.id === dep.circles[0]),
+          second = objects.find((o) => o.id === dep.circles[1]),
+          a = objects.find((o) => o.id === first?.a),
+          b = objects.find((o) => o.id === first?.b),
+          c = objects.find((o) => o.id === second?.a),
+          d = objects.find((o) => o.id === second?.b);
+        if (
+          !a || !b || !c || !d || a.invalid || b.invalid || c.invalid ||
+          d.invalid
+        ) {
+          point.invalid = true;
+          continue;
+        }
+        const dx = c.x - a.x,
+          dy = c.y - a.y,
+          len = dx * dx + dy * dy,
+          r = (b.x - a.x) ** 2 + (b.y - a.y) ** 2,
+          s = (d.x - c.x) ** 2 + (d.y - c.y) ** 2;
+        if (len < 1e-20) {
+          point.invalid = true;
+          continue;
+        }
+        const t = (len + r - s) / (2 * len);
+        point.x = a.x + t * dx -
+          (dep.direction ? 100 * dy / Math.sqrt(len) : 0);
+        point.y = a.y + t * dy +
+          (dep.direction ? 100 * dx / Math.sqrt(len) : 0);
+        point.invalid = false;
+        continue;
+      }
+      if (dep.type === "curveTangent") {
+        const p = objects.find((o) => o.id === dep.point),
+          curve = objects.find((o) => o.id === dep.curve);
+        if (!p || !curve || p.invalid) {
+          point.invalid = true;
+          continue;
+        }
+        const t = shapeParameter(curve, p),
+          on = t === null ? null : shapePoint(curve, t);
+        if (
+          !on ||
+          Math.hypot(p.x - on.x, p.y - on.y) >
+            1e-5 * Math.max(1, Math.hypot(p.x, p.y))
+        ) {
+          point.invalid = true;
+          continue;
+        }
+        const before = shapePoint(curve, t - 1e-5),
+          after = shapePoint(curve, t + 1e-5);
+        if (!before || !after) {
+          point.invalid = true;
+          continue;
+        }
+        let dx = after.x - before.x, dy = after.y - before.y;
+        const len = Math.hypot(dx, dy);
+        if (len < 1e-12) {
+          point.invalid = true;
+          continue;
+        }
+        dx /= len;
+        dy /= len;
+        point.x = p.x + 50 * (dep.normal ? -dy : dx);
+        point.y = p.y + 50 * (dep.normal ? dx : dy);
+        point.invalid = false;
+        continue;
+      }
+      if (dep.type === "foot") {
+        const p = objects.find((o) => o.id === dep.point),
+          line = objects.find((o) => o.id === dep.line),
+          a = objects.find((o) => o.id === line?.a),
+          b = objects.find((o) => o.id === line?.b);
+        if (!p || !a || !b || p.invalid || a.invalid || b.invalid) {
+          point.invalid = true;
+          continue;
+        }
+        const dx = b.x - a.x, dy = b.y - a.y, len = dx * dx + dy * dy;
+        if (!len) {
+          point.invalid = true;
+          continue;
+        }
+        const t = ((p.x - a.x) * dx + (p.y - a.y) * dy) / len;
+        point.x = a.x + t * dx;
+        point.y = a.y + t * dy;
+        point.invalid = false;
+        continue;
+      }
+      if (dep.type === "inversion") {
+        const source = objects.find((o) => o.id === dep.source),
+          circle = objects.find((o) => o.id === dep.circle),
+          c = objects.find((o) => o.id === circle?.a),
+          r = objects.find((o) => o.id === circle?.b);
+        if (!source || !c || !r || source.invalid || c.invalid || r.invalid) {
+          point.invalid = true;
+          continue;
+        }
+        const dx = source.x - c.x,
+          dy = source.y - c.y,
+          d = dx * dx + dy * dy,
+          k = (r.x - c.x) ** 2 + (r.y - c.y) ** 2;
+        if (!d || !k) {
+          point.invalid = true;
+          continue;
+        }
+        point.x = c.x + k * dx / d;
+        point.y = c.y + k * dy / d;
+        point.invalid = false;
+        continue;
+      }
+      if (dep.type === "inverseShape") {
+        const source = objects.find((o) => o.id === dep.source),
+          circle = objects.find((o) => o.id === dep.circle),
+          result = objects.find((o) => o.id === dep.result),
+          a = objects.find((o) => o.id === source?.a),
+          b = objects.find((o) => o.id === source?.b),
+          c = objects.find((o) => o.id === circle?.a),
+          r = objects.find((o) => o.id === circle?.b);
+        if (
+          !a || !b || !c || !r || !result || a.invalid || b.invalid ||
+          c.invalid || r.invalid
+        ) {
+          point.invalid = true;
+          continue;
+        }
+        const k = (r.x - c.x) ** 2 + (r.y - c.y) ** 2;
+        if (k < 1e-12) {
+          point.invalid = true;
+          continue;
+        }
+        let cx, cy, ex, ey, type;
+        if (["circle", "arc"].includes(source.type)) {
+          const dx = a.x - c.x,
+            dy = a.y - c.y,
+            rr = (b.x - a.x) ** 2 + (b.y - a.y) ** 2,
+            d = dx * dx + dy * dy - rr;
+          if (Math.abs(d) < 1e-9) {
+            if (dx * dx + dy * dy < 1e-12) {
+              point.invalid = true;
+              continue;
+            }
+            type = "line";
+            cx = c.x + k * dx / (2 * (dx * dx + dy * dy));
+            cy = c.y + k * dy / (2 * (dx * dx + dy * dy));
+            ex = cx - dy;
+            ey = cy + dx;
+          } else {
+            type = "circle";
+            cx = c.x + k * dx / d;
+            cy = c.y + k * dy / d;
+            ex = cx + Math.abs(k * Math.sqrt(rr) / d);
+            ey = cy;
+          }
+        } else if (["line", "segment", "ray", "vector"].includes(source.type)) {
+          const dx = b.x - a.x, dy = b.y - a.y, len = dx * dx + dy * dy;
+          if (!len) {
+            point.invalid = true;
+            continue;
+          }
+          const t = ((c.x - a.x) * dx + (c.y - a.y) * dy) / len,
+            fx = a.x + t * dx - c.x,
+            fy = a.y + t * dy - c.y,
+            d = fx * fx + fy * fy;
+          if (d < 1e-12) {
+            type = "line";
+            cx = a.x;
+            cy = a.y;
+            ex = b.x;
+            ey = b.y;
+          } else {
+            type = "circle";
+            cx = c.x + k * fx / (2 * d);
+            cy = c.y + k * fy / (2 * d);
+            ex = cx + k / (2 * Math.sqrt(d));
+            ey = cy;
+          }
+        } else {
+          point.invalid = true;
+          continue;
+        }
+        result.type = type;
+        point.x = dep.endpoint ? ex : cx;
+        point.y = dep.endpoint ? ey : cy;
+        point.invalid = false;
+        continue;
+      }
+      if (dep.type === "quarter") {
+        const a = objects.find((o) => o.id === dep.a),
+          b = objects.find((o) => o.id === dep.b);
+        if (!a || !b || a.invalid || b.invalid) {
+          point.invalid = true;
+          continue;
+        }
+        point.x = a.x - (b.y - a.y);
+        point.y = a.y + (b.x - a.x);
+        point.invalid = false;
+        continue;
+      }
+      if (dep.type === "circleline") {
+        const p = objects.find((o) => o.id === dep.point),
+          circle = objects.find((o) => o.id === dep.circle),
+          center = objects.find((o) => o.id === circle?.a),
+          edge = objects.find((o) => o.id === circle?.b);
+        if (
+          !p || !center || !edge || p.invalid || center.invalid || edge.invalid
+        ) {
+          point.invalid = true;
+          continue;
+        }
+        let dx = p.x - center.x, dy = p.y - center.y;
+        if (["ellipse", "ellipsearc"].includes(circle.type)) {
+          const other = objects.find((o) => o.id === circle.c);
+          if (!other || other.invalid) {
+            point.invalid = true;
+            continue;
+          }
+          const ux = edge.x - center.x,
+            uy = edge.y - center.y,
+            vx = other.x - center.x,
+            vy = other.y - center.y,
+            det = ux * vy - uy * vx;
+          if (Math.abs(det) < 1e-12) {
+            point.invalid = true;
+            continue;
+          }
+          const t = (dx * vy - dy * vx) / det, u = (ux * dy - uy * dx) / det;
+          if (Math.abs(Math.hypot(t, u) - 1) > 1e-6) {
+            point.invalid = true;
+            continue;
+          }
+          dx = (vy * t - uy * u) / det;
+          dy = (ux * u - vx * t) / det;
+        } else {
+          const dist = Math.hypot(dx, dy),
+            r = Math.hypot(edge.x - center.x, edge.y - center.y);
+          if (!dist || Math.abs(dist - r) > 1e-6 * Math.max(1, r)) {
+            point.invalid = true;
+            continue;
+          }
+        }
+        point.x = p.x + (dep.normal ? dx : -dy);
+        point.y = p.y + (dep.normal ? dy : dx);
+        point.invalid = false;
+        continue;
+      }
+      if (dep.type === "polar") {
+        const p = objects.find((o) => o.id === dep.point),
+          conic = objects.find((o) => o.id === dep.circle),
+          c = objects.find((o) => o.id === conic?.a),
+          a = objects.find((o) => o.id === conic?.b),
+          b = objects.find((o) => o.id === conic?.c);
+        if (
+          !p || !c || !a || p.invalid || c.invalid || a.invalid ||
+          conic.type === "ellipse" && (!b || b.invalid)
+        ) {
+          point.invalid = true;
+          continue;
+        }
+        const ux = a.x - c.x,
+          uy = a.y - c.y,
+          vx = conic.type === "ellipse" ? b.x - c.x : -uy,
+          vy = conic.type === "ellipse" ? b.y - c.y : ux,
+          det = ux * vy - uy * vx,
+          px = p.x - c.x,
+          py = p.y - c.y;
+        if (Math.abs(det) < 1e-12) {
+          point.invalid = true;
+          continue;
+        }
+        const alpha = (px * vy - py * vx) / det,
+          beta = (ux * py - uy * px) / det,
+          nx = (vy * alpha - uy * beta) / det,
+          ny = (ux * beta - vx * alpha) / det,
+          len = nx * nx + ny * ny;
+        if (len < 1e-24) {
+          point.invalid = true;
+          continue;
+        }
+        point.x = c.x + nx / len -
+          (dep.direction ? 100 * ny / Math.sqrt(len) : 0);
+        point.y = c.y + ny / len +
+          (dep.direction ? 100 * nx / Math.sqrt(len) : 0);
+        point.invalid = false;
+        continue;
+      }
+      if (dep.type === "pole") {
+        const line = objects.find((o) => o.id === dep.line),
+          conic = objects.find((o) => o.id === dep.circle),
+          a = objects.find((o) => o.id === line?.a),
+          b = objects.find((o) => o.id === line?.b),
+          c = objects.find((o) => o.id === conic?.a),
+          u = objects.find((o) => o.id === conic?.b),
+          v = objects.find((o) => o.id === conic?.c);
+        if (
+          !a || !b || !c || !u || a.invalid || b.invalid || c.invalid ||
+          u.invalid || conic.type === "ellipse" && (!v || v.invalid)
+        ) {
+          point.invalid = true;
+          continue;
+        }
+        const dx = b.x - a.x,
+          dy = b.y - a.y,
+          nx = -dy,
+          ny = dx,
+          ux = u.x - c.x,
+          uy = u.y - c.y,
+          vx = conic.type === "ellipse" ? v.x - c.x : -uy,
+          vy = conic.type === "ellipse" ? v.y - c.y : ux,
+          h = nx * (a.x - c.x) + ny * (a.y - c.y),
+          det = ux * vy - uy * vx;
+        if (
+          Math.hypot(dx, dy) < 1e-12 || Math.abs(det) < 1e-12 ||
+          Math.abs(h) < 1e-12
+        ) {
+          point.invalid = true;
+          continue;
+        }
+        const alpha = ux * nx + uy * ny, beta = vx * nx + vy * ny;
+        point.x = c.x + (ux * alpha + vx * beta) / h;
+        point.y = c.y + (uy * alpha + vy * beta) / h;
+        point.invalid = false;
+        continue;
+      }
+      if (dep.type === "offset") {
+        const a = objects.find((o) => o.id === dep.center);
+        if (!a || a.invalid) {
+          point.invalid = true;
+          continue;
+        }
+        point.x = a.x + dep.radius;
+        point.y = a.y;
+        point.invalid = false;
+        continue;
+      }
+      if (dep.type === "regular") {
+        const a = objects.find((o) => o.id === dep.a),
+          b = objects.find((o) => o.id === dep.b);
+        if (!a || !b || a.invalid || b.invalid) {
+          point.invalid = true;
+          continue;
+        }
+        let x = a.x, y = a.y, dx = b.x - a.x, dy = b.y - a.y;
+        for (let i = 0; i < dep.index; i++) {
+          x += dx;
+          y += dy;
+          const angle = 2 * Math.PI / dep.count,
+            tx = dx * Math.cos(angle) - dy * Math.sin(angle);
+          dy = dx * Math.sin(angle) + dy * Math.cos(angle);
+          dx = tx;
+        }
+        point.x = x;
+        point.y = y;
+        point.invalid = false;
+        continue;
+      }
+      if (dep.type === "anglebisector") {
+        const [a, b, c] = dep.points.map((id) =>
+          objects.find((o) => o.id === id)
+        );
+        if (!a || !b || !c || a.invalid || b.invalid || c.invalid) {
+          point.invalid = true;
+          continue;
+        }
+        const u = Math.hypot(a.x - b.x, a.y - b.y),
+          v = Math.hypot(c.x - b.x, c.y - b.y);
+        if (!u || !v) {
+          point.invalid = true;
+          continue;
+        }
+        let x = (a.x - b.x) / u + (c.x - b.x) / v,
+          y = (a.y - b.y) / u + (c.y - b.y) / v;
+        if (Math.hypot(x, y) < 1e-9) {
+          x = -(a.y - b.y) / u;
+          y = (a.x - b.x) / u;
+        }
+        point.x = b.x + x * 50;
+        point.y = b.y + y * 50;
+        point.invalid = false;
+        continue;
+      }
+      if (dep.type === "transform") {
+        const src = objects.find((o) => o.id === dep.source),
+          c = objects.find((o) => o.id === dep.center),
+          from = objects.find((o) => o.id === dep.from),
+          to = objects.find((o) => o.id === dep.to),
+          line = objects.find((o) => o.id === dep.line),
+          a = objects.find((o) => o.id === line?.a),
+          b = objects.find((o) => o.id === line?.b);
+        if (!src || src.invalid) {
+          point.invalid = true;
+          continue;
+        }
+        let x = src.x, y = src.y;
+        if (dep.kind === "affine") {
+          const m = dep.matrix,
+            tx = m[0] * x + m[1] * y + m[4],
+            ty = m[2] * x + m[3] * y + m[5];
+          x = tx;
+          y = ty;
+        } else if (dep.kind === "translate") {
+          if (!from || !to || from.invalid || to.invalid) {
+            point.invalid = true;
+            continue;
+          }
+          x += to.x - from.x;
+          y += to.y - from.y;
+        } else if (dep.kind === "reflect") {
+          if (!a || !b || a.invalid || b.invalid) {
+            point.invalid = true;
+            continue;
+          }
+          const dx = b.x - a.x, dy = b.y - a.y, len = dx * dx + dy * dy;
+          if (!len) {
+            point.invalid = true;
+            continue;
+          }
+          const t = ((x - a.x) * dx + (y - a.y) * dy) / len;
+          x = 2 * (a.x + t * dx) - x;
+          y = 2 * (a.y + t * dy) - y;
+        } else {
+          if (!c || c.invalid) {
+            point.invalid = true;
+            continue;
+          }
+          const dx = x - c.x, dy = y - c.y;
+          if (dep.kind === "reflectpoint") {
+            x = c.x - dx;
+            y = c.y - dy;
+          } else if (dep.kind === "rotate") {
+            const angle = dep.value * Math.PI / 180;
+            x = c.x + dx * Math.cos(angle) - dy * Math.sin(angle);
+            y = c.y + dx * Math.sin(angle) + dy * Math.cos(angle);
+          } else {
+            x = c.x + dx * dep.value;
+            y = c.y + dy * dep.value;
+          }
+        }
+        point.x = x;
+        point.y = y;
+        point.invalid = false;
+        continue;
+      }
+      if (dep.type === "circumcenter") {
+        const [a, b, c] = dep.points.map((id) =>
+          objects.find((o) => o.id === id)
+        );
+        if (!a || !b || !c || a.invalid || b.invalid || c.invalid) {
+          point.invalid = true;
+          continue;
+        }
+        const d = 2 *
+          (a.x * (b.y - c.y) + b.x * (c.y - a.y) + c.x * (a.y - b.y));
+        if (Math.abs(d) < 1e-9) {
+          point.invalid = true;
+          continue;
+        }
+        const u = a.x * a.x + a.y * a.y,
+          v = b.x * b.x + b.y * b.y,
+          w = c.x * c.x + c.y * c.y;
+        point.x = (u * (b.y - c.y) + v * (c.y - a.y) + w * (a.y - b.y)) / d;
+        point.y = (u * (c.x - b.x) + v * (a.x - c.x) + w * (b.x - a.x)) / d;
+        point.invalid = false;
+        continue;
+      }
+      if (dep.type === "bisector") {
+        const [a, b] = dep.points.map((id) => objects.find((o) => o.id === id));
+        if (
+          !a || !b || a.invalid || b.invalid ||
+          Math.hypot(a.x - b.x, a.y - b.y) < 1e-9
+        ) {
+          point.invalid = true;
+          continue;
+        }
+        point.x = (a.x + b.x) / 2 - (dep.direction ? (b.y - a.y) : 0);
+        point.y = (a.y + b.y) / 2 + (dep.direction ? (b.x - a.x) : 0);
+        point.invalid = false;
+        continue;
+      }
+      if (dep.type === "fixedlength") {
+        const [a, b] = dep.points.map((id) => objects.find((o) => o.id === id));
+        if (!a || !b || a.invalid || b.invalid) {
+          point.invalid = true;
+          continue;
+        }
+        const dx = b.x - a.x, dy = b.y - a.y, len = Math.hypot(dx, dy);
+        if (len < 1e-9) {
+          point.invalid = true;
+          continue;
+        }
+        point.x = a.x + dep.length * dx / len;
+        point.y = a.y + dep.length * dy / len;
+        point.invalid = false;
+        continue;
+      }
+      if (dep.type === "rotate" || dep.type === "dilate") {
+        const source = objects.find((o) => o.id === dep.point),
+          center = objects.find((o) => o.id === dep.center);
+        if (!source || !center || source.invalid || center.invalid) {
+          point.invalid = true;
+          continue;
+        }
+        const dx = source.x - center.x, dy = source.y - center.y;
+        if (dep.type === "rotate") {
+          const a = dep.value * Math.PI / 180;
+          point.x = center.x + dx * Math.cos(a) - dy * Math.sin(a);
+          point.y = center.y + dx * Math.sin(a) + dy * Math.cos(a);
+        } else {
+          point.x = center.x + dx * dep.value;
+          point.y = center.y + dy * dep.value;
+        }
+        point.invalid = false;
+        continue;
+      }
+      if (dep.type === "reflect") {
+        const source = objects.find((o) => o.id === dep.point),
+          line = objects.find((o) => o.id === dep.line),
+          a = objects.find((o) => o.id === line?.a),
+          b = objects.find((o) => o.id === line?.b);
+        if (!source || !a || !b || source.invalid || a.invalid || b.invalid) {
+          point.invalid = true;
+          continue;
+        }
+        const dx = b.x - a.x, dy = b.y - a.y, len = dx * dx + dy * dy;
+        if (!len) {
+          point.invalid = true;
+          continue;
+        }
+        const t = ((source.x - a.x) * dx + (source.y - a.y) * dy) / len;
+        point.x = 2 * (a.x + t * dx) - source.x;
+        point.y = 2 * (a.y + t * dy) - source.y;
+        point.invalid = false;
+        continue;
+      }
+      if (dep.type === "onshape") {
+        const shape = objects.find((o) => o.id === dep.object),
+          q = shape && shapePoint(shape, dep.t);
+        if (!q) {
+          point.invalid = true;
+          continue;
+        }
+        point.x = q.x;
+        point.y = q.y;
+        point.invalid = false;
+        continue;
+      }
+      if (dep.type === "direction") {
+        const base = objects.find((o) => o.id === dep.point),
+          line = objects.find((o) => o.id === dep.line),
+          a = objects.find((o) => o.id === line?.a),
+          b = objects.find((o) => o.id === line?.b);
+        if (base && a && b) {
+          const dx = b.x - a.x, dy = b.y - a.y;
+          point.x = base.x + (dep.perpendicular ? -dy : dx);
+          point.y = base.y + (dep.perpendicular ? dx : dy);
+          point.invalid = !!(base.invalid || a.invalid || b.invalid);
+        } else point.invalid = true;
+        continue;
+      }
+      if (dep.type === "midpoint") {
+        const [a, b] = pointDependencies(point) || [];
+        if (a && b && !a.invalid && !b.invalid) {
+          point.x = (a.x + b.x) / 2;
+          point.y = (a.y + b.y) / 2;
+          point.invalid = false;
+        } else point.invalid = true;
+        continue;
+      }
+      const [first, second] = dep.objects.map((id) =>
+        objects.find((o) => o.id === id)
+      );
+      if (!first || !second) {
+        point.invalid = true;
+        continue;
+      }
+      const raw = rawIntersections(first, second);
+      let index = dep.rawBranch ?? dep.branch;
+      if (raw.length > 1) {
+        let best = Number.isInteger(index) && raw[index] ? index : 0,
+          bestDistance = Math.hypot(
+            raw[best].x - point.x,
+            raw[best].y - point.y,
+          );
+        for (let i = 0; i < raw.length; i++) {
+          const distance = Math.hypot(raw[i].x - point.x, raw[i].y - point.y);
+          if (distance + 1e-8 < bestDistance) {
+            best = i;
+            bestDistance = distance;
+          }
+        }
+        index = best;
+        dep.rawBranch = best;
+      }
+      const q = raw[index] || (raw.length === 1 ? raw[0] : null);
+      if (q && shapeContains(first, q) && shapeContains(second, q)) {
+        point.x = q.x;
+        point.y = q.y;
+        point.invalid = false;
+      } else point.invalid = true;
+    }
+  }
+  function construct(p) {
+    if (tool === "radical") {
+      const circle = pickShape(p);
+      if (!circle || circle.type !== "circle" || circle.inverseDomain) {
+        setStatus("Choose a circle");
+        return;
+      }
+      if (!pending.length) {
+        pending = [circle];
+        setStatus("Choose the second circle");
+        return;
+      }
+      const first = pending[0];
+      if (first.id === circle.id) {
+        setStatus("Choose two different circles");
+        return;
+      }
+      const a = objects.find((o) => o.id === first.a),
+        c = objects.find((o) => o.id === circle.a);
+      if (Math.hypot(c.x - a.x, c.y - a.y) < 1e-10) {
+        setStatus("Concentric circles have no unique radical axis");
+        return;
+      }
+      saveHistory();
+      const circles = [first.id, circle.id],
+        p1 = {
+          id: newId(),
+          type: "point",
+          hidden: true,
+          label: "",
+          x: 0,
+          y: 0,
+          dependency: { type: "radical", circles, direction: false },
+        },
+        p2 = {
+          id: newId(),
+          type: "point",
+          hidden: true,
+          label: "",
+          x: 0,
+          y: 0,
+          dependency: { type: "radical", circles, direction: true },
+        };
+      objects.push(p1, p2, {
+        id: newId(),
+        type: "line",
+        label: "Radical axis",
+        a: p1.id,
+        b: p2.id,
+      });
+      pending = [];
+      draw();
+      setStatus("Radical axis created");
+      return;
+    }
+    if (tool === "coordinates") {
+      const x = prompt("X coordinate", p.x.toFixed(2));
+      if (x === null) return;
+      const y = prompt("Y coordinate", displayY(p.y).toFixed(2));
+      if (y === null) return;
+      if (
+        !x.trim() || !y.trim() || !Number.isFinite(Number(x)) ||
+        !Number.isFinite(Number(y))
+      ) {
+        setStatus("Enter valid coordinates");
+        return;
+      }
+      saveHistory();
+      addPoint({ x: Number(x), y: -Number(y) });
+      setStatus("Point created");
+      return;
+    }
+    if (tool === "length") {
+      const shape = pickShape(p);
+      if (!shape || !lengthOf(shape)) {
+        setStatus("Select a segment, vector, circle, arc or ellipse");
+        return;
+      }
+      saveHistory();
+      objects.push({
+        id: newId(),
+        type: "length",
+        label: "Length " +
+          (objects.filter((o) => o.type === "length").length + 1),
+        shape: shape.id,
+      });
+      draw();
+      setStatus("Length measured");
+      return;
+    }
+    if (tool === "foot") {
+      if (!pending.length) {
+        const source = nearest(p);
+        if (!source) {
+          setStatus("Choose a point");
+          return;
+        }
+        pending = [source];
+        setStatus("Choose a line");
+        return;
+      }
+      const line = pickShape(p), source = pending[0];
+      if (!line || !["line", "segment", "ray"].includes(line.type)) {
+        setStatus("Choose a line");
+        return;
+      }
+      saveHistory();
+      const n = objects.filter((o) => o.type === "point" && !o.hidden).length,
+        q = {
+          id: newId(),
+          type: "point",
+          label: String.fromCharCode(65 + n % 26) +
+            (n >= 26 ? Math.floor(n / 26) : ""),
+          x: 0,
+          y: 0,
+          dependency: { type: "foot", point: source.id, line: line.id },
+        };
+      objects.push(q, {
+        id: newId(),
+        type: "segment",
+        label: "Perpendicular segment",
+        a: source.id,
+        b: q.id,
+      });
+      pending = [];
+      draw();
+      setStatus("Perpendicular segment created");
+      return;
+    }
+    if (tool === "invert") {
+      if (!pending.length) {
+        const source = nearest(p) || pickShape(p);
+        if (
+          !source ||
+          ![
+            "point",
+            "line",
+            "circle",
+            "segment",
+            "ray",
+            "vector",
+            "polygon",
+            "arc",
+            "ellipse",
+            "ellipsearc",
+            "inverseCurve",
+            "mappedCurve",
+          ].includes(source.type)
+        ) {
+          setStatus("Choose a point, line, or circle to invert");
+          return;
+        }
+        pending = [source];
+        setStatus("Choose the inversion circle");
+        return;
+      }
+      const circle = pickShape(p), source = pending[0];
+      if (!circle || circle.type !== "circle") {
+        setStatus("Choose an inversion circle");
+        return;
+      }
+      saveHistory();
+      invertObject(source, circle);
+      lastTransform = { kind: "inversion", circle: circle.id };
+      pending = [];
+      draw();
+      setStatus("Inverted object created");
+      return;
+    }
+    if (tool === "affine" || tool === "repeatmap") {
+      const source = nearest(p) || pickShape(p);
+      if (
+        !source ||
+        ![
+          "point",
+          "line",
+          "segment",
+          "ray",
+          "vector",
+          "circle",
+          "ellipse",
+          "ellipsearc",
+          "polygon",
+          "arc",
+          "inverseCurve",
+          "mappedCurve",
+        ].includes(source.type)
+      ) {
+        setStatus("Choose a point or shape");
+        return;
+      }
+      let spec = lastTransform;
+      if (tool === "affine") {
+        const raw = prompt(
+          "Matrix a,b,c,d,tx,ty: x′=a*x+b*y+tx; y′=c*x+d*y+ty",
+          "1,0,0,1,0,0",
+        );
+        if (raw === null) return;
+        const values = raw.split(",").map((x) => Number(x.trim()));
+        if (
+          values.length !== 6 || values.some((x) => !Number.isFinite(x)) ||
+          values[0] * values[3] - values[1] * values[2] === 0
+        ) {
+          setStatus("Enter six numbers and an invertible matrix");
+          return;
+        }
+        spec = {
+          kind: "affine",
+          matrix: [
+            values[0],
+            -values[1],
+            -values[2],
+            values[3],
+            values[4],
+            -values[5],
+          ],
+        };
+      }
+      if (!spec) {
+        setStatus("No previous transformation");
+        return;
+      }
+      if (
+        spec.kind === "inversion" &&
+        (![
+          "point",
+          "line",
+          "circle",
+          "segment",
+          "ray",
+          "vector",
+          "polygon",
+          "arc",
+          "ellipse",
+          "ellipsearc",
+          "inverseCurve",
+          "mappedCurve",
+        ].includes(source.type) || !objects.find((o) => o.id === spec.circle))
+      ) {
+        setStatus("Choose a point, line or circle for inversion");
+        return;
+      }
+      saveHistory();
+      if (spec.kind === "inversion") {
+        invertObject(
+          source,
+          objects.find((o) => o.id === spec.circle),
+        );
+      } else transformObject(source, spec);
+      lastTransform = spec;
+      draw();
+      setStatus("Transformed object created");
+      return;
+    }
+    if (tool === "image") {
+      imagePosition = p;
+      $("#imageFile").click();
+      return;
+    }
+    if (tool === "number" || tool === "expression") {
+      const name = prompt(
+        "Name (letters, numbers and underscores)",
+        "n" +
+          (objects.filter((o) => o.type === "number" || o.type === "expression")
+            .length + 1),
+      );
+      if (name === null) return;
+      if (
+        !/^[A-Za-z_][A-Za-z_0-9]*$/.test(name) ||
+        Object.keys(expressionValues()).some((key) =>
+          key.toLowerCase() === name.toLowerCase()
+        )
+      ) {
+        setStatus("Choose a unique name");
+        return;
+      }
+      const raw = prompt(
+        tool === "number"
+          ? "Numeric value"
+          : "Expression (for example 2*n1 + sin(pi/2))",
+        tool === "number" ? "1" : "1",
+      );
+      if (raw === null) return;
+      if (tool === "number" && (!raw.trim() || !Number.isFinite(Number(raw)))) {
+        setStatus("Enter a valid number");
+        return;
+      }
+      if (tool === "expression") {
+        const vars = expressionValues();
+        try {
+          DynaExpressions.evaluate(raw, vars);
+        } catch (e) {
+          setStatus(e.message);
+          return;
+        }
+      }
+      saveHistory();
+      objects.push({
+        id: newId(),
+        type: tool,
+        label: name,
+        name,
+        x: p.x,
+        y: p.y,
+        ...(tool === "number" ? { value: Number(raw) } : { expression: raw }),
+      });
+      draw();
+      setStatus("Value created");
+      return;
+    }
+    if (["tangent", "normal", "polar", "pole", "chord"].includes(tool)) {
+      if (!pending.length) {
+        const item = ["pole", "chord"].includes(tool)
+          ? pickShape(p)
+          : nearest(p);
+        if (
+          !item ||
+          (tool === "pole" &&
+            !["line", "ray", "segment"].includes(item.type)) ||
+          (tool === "chord" && item.type !== "circle")
+        ) {
+          setStatus(
+            tool === "chord"
+              ? "Choose a circle"
+              : tool === "pole"
+              ? "Choose a line"
+              : "Choose a point",
+          );
+          return;
+        }
+        pending = [item];
+        setStatus(tool === "chord" ? "Choose a line" : "Choose a circle");
+        return;
+      }
+      const first = pending[0], second = pickShape(p);
+      if (
+        !second ||
+        (tool === "chord"
+          ? !["line", "ray", "segment"].includes(second.type)
+          : ["tangent", "normal"].includes(tool)
+          ? ![
+            "circle",
+            "arc",
+            "ellipse",
+            "ellipsearc",
+            "inverseCurve",
+            "mappedCurve",
+          ].includes(second.type)
+          : !["circle", "ellipse"].includes(second.type))
+      ) {
+        setStatus(tool === "chord" ? "Choose a line" : "Choose a circle");
+        return;
+      }
+      if (["tangent", "normal"].includes(tool)) {
+        const t = shapeParameter(second, first),
+          q = t === null ? null : shapePoint(second, t);
+        if (
+          !q ||
+          Math.hypot(first.x - q.x, first.y - q.y) >
+            1e-6 * Math.max(1, Math.hypot(first.x, first.y))
+        ) {
+          setStatus("The point must lie on the curve");
+          return;
+        }
+      }
+      if (tool === "chord" && intersections(first, second).length < 2) {
+        setStatus("The line must cross the circle twice");
+        return;
+      }
+      saveHistory();
+      if (tool === "pole") {
+        addPoint({ x: 0, y: 0 }, {
+          type: "pole",
+          line: first.id,
+          circle: second.id,
+        });
+      } else if (tool === "chord") {
+        const values = intersections(first, second);
+        const a = {
+            id: newId(),
+            type: "point",
+            hidden: true,
+            label: "",
+            ...values[0],
+            dependency: {
+              type: "intersection",
+              objects: [first.id, second.id],
+              branch: 0,
+              rawBranch: rawIntersections(first, second).findIndex((q) =>
+                Math.hypot(q.x - values[0].x, q.y - values[0].y) < 1e-7
+              ),
+            },
+          },
+          b = {
+            id: newId(),
+            type: "point",
+            hidden: true,
+            label: "",
+            ...values[1],
+            dependency: {
+              type: "intersection",
+              objects: [first.id, second.id],
+              branch: 1,
+              rawBranch: rawIntersections(first, second).findIndex((q) =>
+                Math.hypot(q.x - values[1].x, q.y - values[1].y) < 1e-7
+              ),
+            },
+          };
+        objects.push(a, b, {
+          id: newId(),
+          type: "segment",
+          label: "Chord",
+          a: a.id,
+          b: b.id,
+        });
+      } else if (tool === "polar") {
+        const a = {
+            id: newId(),
+            type: "point",
+            hidden: true,
+            label: "",
+            x: 0,
+            y: 0,
+            dependency: {
+              type: "polar",
+              point: first.id,
+              circle: second.id,
+              direction: false,
+            },
+          },
+          b = {
+            id: newId(),
+            type: "point",
+            hidden: true,
+            label: "",
+            x: 0,
+            y: 0,
+            dependency: {
+              type: "polar",
+              point: first.id,
+              circle: second.id,
+              direction: true,
+            },
+          };
+        objects.push(a, b, {
+          id: newId(),
+          type: "line",
+          label: "Polar",
+          a: a.id,
+          b: b.id,
+        });
+      } else {
+        const q = {
+          id: newId(),
+          type: "point",
+          hidden: true,
+          label: "",
+          x: 0,
+          y: 0,
+          dependency: ["inverseCurve", "mappedCurve"].includes(second.type)
+            ? {
+              type: "curveTangent",
+              point: first.id,
+              curve: second.id,
+              normal: tool === "normal",
+            }
+            : {
+              type: "circleline",
+              point: first.id,
+              circle: second.id,
+              normal: tool === "normal",
+            },
+        };
+        objects.push(q, {
+          id: newId(),
+          type: "line",
+          label: tool === "normal" ? "Normal" : "Tangent",
+          a: first.id,
+          b: q.id,
+        });
+      }
+      pending = [];
+      draw();
+      setStatus("Construction created");
+      return;
+    }
+    if (tool === "arc") {
+      let point = nearest(p);
+      if (!point) {
+        saveHistory();
+        addPoint(p);
+        point = objects[objects.length - 1];
+      }
+      if (pending.some((o) => o.id === point.id)) {
+        setStatus("Choose a different point");
+        return;
+      }
+      pending.push(point);
+      if (pending.length < 3) {
+        setStatus(
+          pending.length === 1
+            ? "Choose the arc start"
+            : "Choose the arc end direction",
+        );
+        return;
+      }
+      saveHistory();
+      objects.push({
+        id: newId(),
+        type: "arc",
+        label: "Arc",
+        a: pending[0].id,
+        b: pending[1].id,
+        c: pending[2].id,
+      });
+      pending = [];
+      draw();
+      setStatus("Arc created");
+      return;
+    }
+    if (["regular", "circlefixed", "anglebisector"].includes(tool)) {
+      let point = nearest(p);
+      if (!point) {
+        saveHistory();
+        addPoint(p);
+        point = objects[objects.length - 1];
+      }
+      if (pending.some((o) => o.id === point.id)) {
+        setStatus("Choose a different point");
+        return;
+      }
+      pending.push(point);
+      const count = tool === "circlefixed" ? 1 : tool === "regular" ? 2 : 3;
+      if (pending.length < count) {
+        setStatus("Choose another point");
+        return;
+      }
+      const pts = pending.slice();
+      pending = [];
+      if (tool === "circlefixed") {
+        const raw = prompt("Circle radius (drawing units)", "100");
+        if (raw === null) return;
+        const radius = Number(raw);
+        if (!raw.trim() || !Number.isFinite(radius) || radius <= 0) {
+          setStatus("Radius must be positive");
+          return;
+        }
+        saveHistory();
+        const r = {
+          id: newId(),
+          type: "point",
+          hidden: true,
+          label: "",
+          x: 0,
+          y: 0,
+          dependency: { type: "offset", center: pts[0].id, radius },
+        };
+        objects.push(r, {
+          id: newId(),
+          type: "circle",
+          label: "Circle",
+          a: pts[0].id,
+          b: r.id,
+        });
+      } else if (tool === "regular") {
+        const raw = prompt("Number of sides", "5");
+        if (raw === null) return;
+        const count = Number(raw);
+        if (!Number.isInteger(count) || count < 3 || count > 100) {
+          setStatus("Enter an integer from 3 to 100");
+          return;
+        }
+        saveHistory();
+        const ids = pts.map((o) => o.id);
+        for (let i = 2; i < count; i++) {
+          const q = {
+            id: newId(),
+            type: "point",
+            hidden: false,
+            label: "",
+            x: 0,
+            y: 0,
+            dependency: {
+              type: "regular",
+              a: pts[0].id,
+              b: pts[1].id,
+              count,
+              index: i,
+            },
+          };
+          const n = objects.filter((o) =>
+            o.type === "point" && !o.hidden
+          ).length;
+          q.label = String.fromCharCode(65 + n % 26) +
+            (n >= 26 ? Math.floor(n / 26) : "");
+          objects.push(q);
+          ids.push(q.id);
+        }
+        objects.push({
+          id: newId(),
+          type: "polygon",
+          label: "Regular polygon",
+          points: ids,
+        });
+      } else {
+        saveHistory();
+        const q = {
+          id: newId(),
+          type: "point",
+          hidden: true,
+          label: "",
+          x: 0,
+          y: 0,
+          dependency: { type: "anglebisector", points: pts.map((o) => o.id) },
+        };
+        objects.push(q, {
+          id: newId(),
+          type: "line",
+          label: "Angle bisector",
+          a: pts[1].id,
+          b: q.id,
+        });
+      }
+      draw();
+      setStatus("Construction created");
+      return;
+    }
+    if (tool === "bind") {
+      if (!pending.length) {
+        const point = nearest(p);
+        if (!point || point.dependency) {
+          setStatus("Select a free point");
+          return;
+        }
+        pending = [point];
+        setStatus("Choose its parent object");
+        return;
+      }
+      const point = pending[0], shape = pickShape(p);
+      if (
+        !shape || !constrainable.includes(shape.type) ||
+        dependsOn(shape, point.id)
+      ) {
+        setStatus("Choose an object that does not depend on this point");
+        return;
+      }
+      const t = shapeParameter(shape, point);
+      if (t === null) {
+        setStatus("Cannot bind to a degenerate object");
+        return;
+      }
+      saveHistory();
+      point.dependency = { type: "onshape", object: shape.id, t };
+      pending = [];
+      draw();
+      setStatus("Point bound to object");
+      return;
+    }
+    if (["triangle", "circle3", "bisector", "fixedsegment"].includes(tool)) {
+      let pt = nearest(p);
+      if (!pt) {
+        saveHistory();
+        addPoint(p);
+        pt = objects[objects.length - 1];
+      }
+      if (pending.some((o) => o.id === pt.id)) {
+        setStatus("Choose a different point");
+        return;
+      }
+      pending.push(pt);
+      const count = ["triangle", "circle3"].includes(tool) ? 3 : 2;
+      if (pending.length < count) {
+        setStatus("Choose another point");
+        return;
+      }
+      const pts = pending.slice();
+      pending = [];
+      if (tool === "triangle") {
+        saveHistory();
+        objects.push({
+          id: newId(),
+          type: "polygon",
+          label: "Triangle " +
+            (objects.filter((o) => o.type === "polygon").length + 1),
+          points: pts.map((o) => o.id),
+        });
+      } else if (tool === "circle3") {
+        const [a, b, c] = pts,
+          det = (b.x - a.x) * (c.y - a.y) - (b.y - a.y) * (c.x - a.x);
+        if (Math.abs(det) < 1e-9) {
+          setStatus("Three non-collinear points are required");
+          draw();
+          return;
+        }
+        saveHistory();
+        const center = {
+          id: newId(),
+          type: "point",
+          hidden: true,
+          label: "",
+          x: 0,
+          y: 0,
+          dependency: { type: "circumcenter", points: pts.map((o) => o.id) },
+        };
+        objects.push(center, {
+          id: newId(),
+          type: "circle",
+          label: "Circle " +
+            (objects.filter((o) => o.type === "circle").length + 1),
+          a: center.id,
+          b: a.id,
+        });
+      } else if (tool === "bisector") {
+        saveHistory();
+        const ids = pts.map((o) => o.id),
+          a = {
+            id: newId(),
+            type: "point",
+            hidden: true,
+            label: "",
+            x: 0,
+            y: 0,
+            dependency: { type: "bisector", points: ids, direction: false },
+          },
+          b = {
+            id: newId(),
+            type: "point",
+            hidden: true,
+            label: "",
+            x: 0,
+            y: 0,
+            dependency: { type: "bisector", points: ids, direction: true },
+          };
+        objects.push(a, b, {
+          id: newId(),
+          type: "line",
+          label: "Bisector " +
+            (objects.filter((o) => o.type === "line").length + 1),
+          a: a.id,
+          b: b.id,
+        });
+      } else {
+        const raw = prompt("Segment length (drawing units)", "100");
+        if (raw === null) {
+          draw();
+          return;
+        }
+        const length = Number(raw);
+        if (!raw.trim() || !Number.isFinite(length) || length <= 0) {
+          setStatus("Length must be positive");
+          draw();
+          return;
+        }
+        saveHistory();
+        const end = {
+          id: newId(),
+          type: "point",
+          hidden: false,
+          label: "",
+          x: 0,
+          y: 0,
+          dependency: {
+            type: "fixedlength",
+            points: pts.map((o) => o.id),
+            length,
+          },
+        };
+        const n = objects.filter((o) => o.type === "point" && !o.hidden).length;
+        end.label = String.fromCharCode(65 + n % 26) +
+          (n >= 26 ? Math.floor(n / 26) : "");
+        objects.push(end, {
+          id: newId(),
+          type: "segment",
+          label: "Fixed segment",
+          a: pts[0].id,
+          b: end.id,
+        });
+      }
+      draw();
+      setStatus("Construction created");
+      return;
+    }
+    if (
+      ["rotate", "dilate", "reflect", "reflectpoint", "translate"].includes(
+        tool,
+      )
+    ) {
+      if (!pending.length) {
+        const source = nearest(p) || pickShape(p);
+        if (
+          !source ||
+          ![
+            "point",
+            "line",
+            "segment",
+            "ray",
+            "vector",
+            "circle",
+            "ellipse",
+            "ellipsearc",
+            "polygon",
+            "arc",
+            "inverseCurve",
+            "mappedCurve",
+          ].includes(source.type)
+        ) {
+          setStatus("Choose a point or shape");
+          return;
+        }
+        pending = [source];
+        setStatus(
+          tool === "reflect"
+            ? "Choose the reflection axis"
+            : tool === "translate"
+            ? "Choose the first translation point"
+            : "Choose the center",
+        );
+        return;
+      }
+      const source = pending[0];
+      if (tool === "reflect") {
+        const axis = pickShape(p);
+        if (!axis || !["line", "segment", "ray"].includes(axis.type)) {
+          setStatus("Choose a line as the reflection axis");
+          return;
+        }
+        saveHistory();
+        lastTransform = { kind: "reflect", line: axis.id };
+        transformObject(source, lastTransform);
+      } else {
+        const center = nearest(p);
+        if (!center) {
+          setStatus("Choose a point");
+          return;
+        }
+        if (tool === "translate" && pending.length === 1) {
+          pending.push(center);
+          setStatus("Choose the second translation point");
+          return;
+        }
+        let value;
+        if (tool === "rotate" || tool === "dilate") {
+          const raw = prompt(
+            tool === "rotate"
+              ? "Rotation angle in degrees (clockwise)"
+              : "Scale factor",
+            tool === "rotate" ? "90" : "2",
+          );
+          if (raw === null) {
+            pending = [];
+            return;
+          }
+          value = Number(raw);
+          if (
+            !raw.trim() || !Number.isFinite(value) ||
+            tool === "dilate" && value === 0
+          ) {
+            setStatus("Enter a valid nonzero scale or angle");
+            pending = [];
+            return;
+          }
+        }
+        saveHistory();
+        lastTransform = tool === "translate"
+          ? { kind: tool, from: pending[1].id, to: center.id }
+          : { kind: tool, center: center.id, value };
+        transformObject(source, lastTransform);
+      }
+      pending = [];
+      draw();
+      setStatus("Transformed object created");
+      return;
+    }
+    if (tool === "polygon") {
+      let pt = nearest(p);
+      if (pt && pending.length >= 3 && pt.id === pending[0].id) {
+        saveHistory();
+        objects.push({
+          id: newId(),
+          type: "polygon",
+          label: "Polygon " +
+            (objects.filter((o) => o.type === "polygon").length + 1),
+          points: pending.map((o) => o.id),
+        });
+        pending = [];
+        setStatus("Polygon created");
+        draw();
+        return;
+      }
+      if (pt && pending.some((o) => o.id === pt.id)) {
+        setStatus("Choose a different vertex or close the polygon");
+        return;
+      }
+      if (!pt) {
+        saveHistory();
+        addPoint(p);
+        pt = objects[objects.length - 1];
+      }
+      pending.push(pt);
+      setStatus(
+        pending.length >= 3
+          ? "Click the first point to close the polygon"
+          : "Choose another vertex",
+      );
+      return;
+    }
+    if (tool === "area") {
+      const poly = pickShape(p);
+      if (
+        !poly || poly.inverseDomain ||
+        !["polygon", "circle", "ellipse"].includes(poly.type)
+      ) {
+        setStatus("Select a polygon, circle, or ellipse");
+        return;
+      }
+      saveHistory();
+      objects.push({
+        id: newId(),
+        type: "area",
+        label: "Area " + (objects.filter((o) => o.type === "area").length + 1),
+        polygon: poly.id,
+      });
+      draw();
+      setStatus("Area measured");
+      return;
+    }
+    if (tool === "text" || tool === "comment") {
+      const text = prompt(
+        tool === "comment" ? "Comment text" : "Annotation text",
+      );
+      if (text) {
+        saveHistory();
+        objects.push({
+          id: newId(),
+          type: tool,
+          label: tool === "comment" ? "Comment" : "Text",
+          text,
+          x: p.x,
+          y: p.y,
+        });
+        draw();
+      }
+      return;
+    }
+    if (tool === "angle") {
+      let pt = nearest(p);
+      if (!pt) {
+        setStatus("Select an existing point");
+        return;
+      }
+      if (pending.some((o) => o.id === pt.id)) {
+        setStatus("Choose three distinct points");
+        return;
+      }
+      pending.push(pt);
+      if (pending.length === 3) {
+        saveHistory();
+        objects.push({
+          id: newId(),
+          type: "angle",
+          label: "Angle " +
+            (objects.filter((o) => o.type === "angle").length + 1),
+          a: pending[0].id,
+          b: pending[1].id,
+          c: pending[2].id,
+        });
+        pending = [];
+        setStatus("Angle measured");
+        draw();
+      } else {setStatus(
+          pending.length === 1 ? "Choose the vertex" : "Choose the third point",
+        );}
+      return;
+    }
+    if (tool === "onshape") {
+      const shape = pickShape(p);
+      if (!shape || !constrainable.includes(shape.type)) {
+        setStatus("Choose a line, curve or circle");
+        return;
+      }
+      const t = shapeParameter(shape, p);
+      if (t === null) {
+        setStatus("Cannot use a degenerate object");
+        return;
+      }
+      saveHistory();
+      addPoint(p, { type: "onshape", object: shape.id, t });
+      setStatus("Constrained point created");
+      return;
+    }
+    if (tool === "parallel" || tool === "perpendicular") {
+      if (!pending.length) {
+        const point = nearest(p);
+        if (!point) {
+          setStatus("Select a point first");
+          return;
+        }
+        pending = [point];
+        setStatus("Select a line, ray, or segment");
+        return;
+      }
+      const line = pickShape(p), base = pending[0];
+      if (!line || !["line", "segment", "ray"].includes(line.type)) {
+        setStatus("Select a line, ray, or segment");
+        return;
+      }
+      saveHistory();
+      const a = objects.find((o) => o.id === line.a),
+        b = objects.find((o) => o.id === line.b),
+        dx = b.x - a.x,
+        dy = b.y - a.y,
+        id = newId();
+      objects.push({
+        id,
+        type: "point",
+        hidden: true,
+        label: "",
+        x: base.x + (tool === "perpendicular" ? -dy : dx),
+        y: base.y + (tool === "perpendicular" ? dx : dy),
+        dependency: {
+          type: "direction",
+          point: base.id,
+          line: line.id,
+          perpendicular: tool === "perpendicular",
+        },
+      });
+      objects.push({
+        id: newId(),
+        type: "line",
+        label: "L" + (objects.filter((o) => o.type === "line").length + 1),
+        a: base.id,
+        b: id,
+      });
+      pending = [];
+      setStatus("Line created");
+      draw();
+      return;
+    }
+    if (tool === "point") {
+      saveHistory();
+      addPoint(
+        snap
+          ? { x: Math.round(p.x / 40) * 40, y: Math.round(p.y / 40) * 40 }
+          : p,
+      );
+      return;
+    }
+    if (tool === "intersection") {
+      const hit = pickShape(p);
+      if (
+        !hit ||
+        ![
+          "line",
+          "segment",
+          "ray",
+          "circle",
+          "arc",
+          "ellipse",
+          "ellipsearc",
+          "inverseCurve",
+          "mappedCurve",
+        ].includes(hit.type)
+      ) {
+        pending = [];
+        setStatus("Click on a line or circle");
+        return;
+      }
+      if (!pending.length) {
+        pending = [hit];
+        setStatus("Now click the other line or circle");
+        return;
+      }
+      const first = pending[0];
+      pending = [];
+      if (first.id === hit.id) {
+        setStatus("Choose two different objects");
+        return;
+      }
+      if (!supportsIntersection(first, hit)) {
+        setStatus(
+          "Intersection of these transformed curves is not supported yet",
+        );
+        return;
+      }
+      const pts = intersections(first, hit);
+      if (!pts.length) {
+        setStatus(
+          overlapStatus(first, hit)
+            ? "These objects overlap; there is no unique intersection"
+            : DynaRational.isApproximate(
+                first,
+                hit,
+                (id) => objects.find((o) => o.id === id),
+              )
+            ? "No intersections found by the approximate search"
+            : "These objects do not intersect",
+        );
+        return;
+      }
+      let branch = 0;
+      for (let i = 1; i < pts.length; i++) {
+        if (
+          Math.hypot(pts[i].x - p.x, pts[i].y - p.y) <
+            Math.hypot(pts[branch].x - p.x, pts[branch].y - p.y)
+        ) branch = i;
+      }
+      const raw = rawIntersections(first, hit),
+        rawBranch = raw.findIndex((q) =>
+          Math.hypot(q.x - pts[branch].x, q.y - pts[branch].y) < 1e-7
+        );
+      saveHistory();
+      addPoint(pts[branch], {
+        type: "intersection",
+        objects: [first.id, hit.id],
+        branch,
+        rawBranch: Math.max(0, rawBranch),
+      });
+      setStatus(
+        (pts.length > 1
+          ? "Dynamic intersection created (nearest crossing)"
+          : "Dynamic intersection created") +
+          (DynaRational.isApproximate(
+              first,
+              hit,
+              (id) => objects.find((o) => o.id === id),
+            )
+            ? " · approximate search"
+            : ""),
+      );
+      return;
+    }
+    let pt = nearest(p);
+    if (!pt) {
+      saveHistory();
+      addPoint(p);
+      pt = objects[objects.length - 1];
+    }
+    pending.push(pt);
+    const needed = 2;
+    if (pending.length === needed) {
+      if (pending[0].id !== pending[1].id) {
+        if (tool === "distance") {
+          saveHistory();
+          objects.push({
+            id: newId(),
+            type: "distance",
+            label: "Distance " +
+              (objects.filter((o) => o.type === "distance").length + 1),
+            a: pending[0].id,
+            b: pending[1].id,
+          });
+        } else if (tool === "midpoint") {
+          const a = pending[0], b = pending[1];
+          saveHistory();
+          addPoint({ x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 }, {
+            type: "midpoint",
+            points: [a.id, b.id],
+          });
+        } else {
+          saveHistory();
+          objects.push({
+            id: newId(),
+            type: tool,
+            label: `${tool[0].toUpperCase()}${
+              objects.filter((o) => o.type === tool).length + 1
+            }`,
+            a: pending[0].id,
+            b: pending[1].id,
+          });
+        }
+      }
+      pending = [];
+      draw();
+    }
+  }
+  function hoverTarget(p) {
+    const point = nearest(p), shape = pickShape(p);
+    if (tool === "select") return point || pickAnnotation(p) || shape;
+    if (
+      tool === "point" || tool === "coordinates" ||
+      ["text", "comment", "number", "expression", "image"].includes(tool)
+    ) return null;
+    if (tool === "radical") {
+      return shape && shape.type === "circle" && !shape.inverseDomain &&
+          (!pending.length || shape.id !== pending[0].id)
+        ? shape
+        : null;
+    }
+    if (tool === "onshape") {
+      return shape && constrainable.includes(shape.type) ? shape : null;
+    }
+    if (tool === "area") {
+      return shape && !shape.inverseDomain &&
+          ["polygon", "circle", "ellipse"].includes(shape.type)
+        ? shape
+        : null;
+    }
+    if (tool === "length") return shape && lengthOf(shape) ? shape : null;
+    if (tool === "intersection") {
+      return shape &&
+          [
+            "line",
+            "segment",
+            "ray",
+            "circle",
+            "arc",
+            "ellipse",
+            "ellipsearc",
+            "inverseCurve",
+            "mappedCurve",
+          ].includes(shape.type) &&
+          (!pending.length || shape.id !== pending[0].id)
+        ? shape
+        : null;
+    }
+    if (["affine", "repeatmap"].includes(tool)) return point || shape;
+    if (["rotate", "dilate", "reflectpoint", "translate"].includes(tool)) {
+      return pending.length ? point : point || shape;
+    }
+    if (tool === "invert") {
+      return pending.length
+        ? (shape?.type === "circle" ? shape : null)
+        : point || shape;
+    }
+    if (tool === "bind") {
+      return pending.length
+        ? (shape && constrainable.includes(shape.type) &&
+            !dependsOn(shape, pending[0].id)
+          ? shape
+          : null)
+        : (point && !point.dependency ? point : null);
+    }
+    if (["parallel", "perpendicular", "foot", "reflect"].includes(tool)) {
+      return pending.length
+        ? (shape && ["line", "segment", "ray"].includes(shape.type)
+          ? shape
+          : null)
+        : (tool === "reflect" ? point || shape : point);
+    }
+    if (["tangent", "normal", "polar", "pole", "chord"].includes(tool)) {
+      if (!pending.length) {
+        return tool === "pole"
+          ? (shape && ["line", "ray", "segment"].includes(shape.type)
+            ? shape
+            : null)
+          : tool === "chord"
+          ? (shape?.type === "circle" ? shape : null)
+          : point;
+      }
+      if (tool === "chord") {
+        return shape && ["line", "ray", "segment"].includes(shape.type)
+          ? shape
+          : null;
+      }
+      return shape &&
+          (["tangent", "normal"].includes(tool)
+            ? [
+              "circle",
+              "arc",
+              "ellipse",
+              "ellipsearc",
+              "inverseCurve",
+              "mappedCurve",
+            ]
+            : ["circle", "ellipse"]).includes(shape.type)
+        ? shape
+        : null;
+    }
+    return point;
+  }
+  function pointer(e) {
+    const r = canvas.getBoundingClientRect();
+    return {
+      x: (e.clientX - r.left) * canvas.clientWidth / r.width,
+      y: (e.clientY - r.top) * canvas.clientHeight / r.height,
+    };
+  }
+  canvas.onpointerdown = (e) => {
+    canvas.setPointerCapture(e.pointerId);
+    const s = pointer(e), p = world(s);
+    if (tool === "select") {
+      let hit = nearest(p);
+      if (hit) {
+        selected = hit.id;
+        drag = hit.fixed || hit.dependency && hit.dependency.type !== "onshape"
+          ? null
+          : { id: hit.id };
+        draw();
+      } else {
+        const annotation = pickAnnotation(p),
+          shape = annotation || pickShape(p);
+        selected = shape?.id ?? null;
+        drag = annotation
+          ? {
+            id: annotation.id,
+            offsetX: p.x - annotation.x,
+            offsetY: p.y - annotation.y,
+          }
+          : shape
+          ? null
+          : { pan: true, x: s.x - pan.x, y: s.y - pan.y };
+        draw();
+      }
+    } else {
+      construct(p);
+      if (!pending.length && intersectionsPreview.length) {
+        intersectionsPreview = [];
+        draw();
+      }
+    }
+  };
+  canvas.onpointermove = (e) => {
+    const s = pointer(e), p = world(s);
+    $("#coords").textContent = `x: ${p.x.toFixed(1)}  y: ${
+      displayY(p.y).toFixed(1)
+    }`;
+    if (drag?.id) {
+      previewCache = null;
+      const o = objects.find((x) => x.id === drag.id);
+      if (o) {
+        if (!drag.saved) {
+          saveHistory();
+          drag.saved = true;
+        }
+        if (o.dependency?.type === "onshape") {
+          const shape = objects.find((x) => x.id === o.dependency.object),
+            t = shape && shapeParameter(shape, p);
+          if (t !== null && t !== undefined) o.dependency.t = t;
+        } else {
+          const x = p.x - (drag.offsetX || 0), y = p.y - (drag.offsetY || 0);
+          o.x = snap && o.type === "point" ? Math.round(x / 40) * 40 : x;
+          o.y = snap && o.type === "point" ? Math.round(y / 40) * 40 : y;
+        }
+        draw();
+      }
+    } else if (drag?.pan) {
+      pan = { x: s.x - drag.x, y: s.y - drag.y };
+      draw();
+    } else {
+      const pointHit = nearest(p), shapeHit = pickShape(p);
+      hoverPoint = p;
+      hover = hoverTarget(p)?.id ?? null;
+      intersectionsPreview =
+        tool === "intersection" && pending.length && shapeHit &&
+          [
+            "line",
+            "segment",
+            "ray",
+            "circle",
+            "arc",
+            "ellipse",
+            "ellipsearc",
+            "inverseCurve",
+            "mappedCurve",
+          ].includes(shapeHit.type) && shapeHit.id !== pending[0].id
+          ? previewIntersections(pending[0], shapeHit)
+          : [];
+      if (
+        tool === "intersection" && pending.length && shapeHit &&
+        shapeHit.id !== pending[0].id
+      ) {
+        $("#hint").textContent = !supportsIntersection(pending[0], shapeHit)
+          ? "Intersection of these transformed curves is not supported yet"
+          : intersectionsPreview.length
+          ? `${intersectionsPreview.length} intersection${
+            intersectionsPreview.length === 1 ? "" : "s"
+          }${
+            DynaRational.isApproximate(pending[0], shapeHit, (id) =>
+                objects.find((o) =>
+                  o.id === id
+                ))
+              ? " (approximate search)"
+              : ""
+          } · click to create the nearest`
+          : overlapStatus(pending[0], shapeHit)
+          ? "These objects overlap; there is no unique intersection"
+          : DynaRational.isApproximate(
+              pending[0],
+              shapeHit,
+              (id) => objects.find((o) => o.id === id),
+            )
+          ? "No intersections found by the approximate search"
+          : "These objects do not intersect";
+      } else if (tool === "intersection") {
+        $("#hint").textContent = pending.length
+          ? "Choose the second object"
+          : "Click an object";
+      }
+      canvas.style.cursor = tool === "point"
+        ? "crosshair"
+        : hover
+        ? "pointer"
+        : "crosshair";
+      draw();
+    }
+  };
+  canvas.onpointerup = () => {
+    drag = null;
+  };
+  canvas.onpointerleave = () => {
+    $("#coords").textContent = "x: —  y: —";
+    hover = null;
+    hoverPoint = null;
+    intersectionsPreview = [];
+    canvas.style.cursor = "";
+    draw();
+  };
+  function setTool(next) {
+    previewCache = null;
+    tool = next;
+    $("#toolPicker").value = tool;
+    pending = [];
+    intersectionsPreview = [];
+    hover = null;
+    hoverPoint = null;
+    draw();
+    $("#hint").textContent = tool === "select"
+      ? "Select and drag points · Choose a tool to construct"
+      : tool === "point"
+      ? "Click anywhere to place a free point"
+      : tool === "coordinates"
+      ? "Click to enter point coordinates"
+      : ["rotate", "dilate", "reflectpoint", "translate"].includes(tool)
+      ? "Click an object, then its transformation points"
+      : tool === "radical"
+      ? "Click two circles to construct their radical axis"
+      : tool === "bind"
+      ? "Click a free point, then its parent object"
+      : tool === "invert"
+      ? "Click an object, then the inversion circle"
+      : tool === "affine"
+      ? "Click an object, then enter the affine map"
+      : tool === "repeatmap"
+      ? "Click an object to repeat the last map"
+      : ["tangent", "normal"].includes(tool)
+      ? "Click a point, then its curve"
+      : tool === "polar"
+      ? "Click a point, then a circle or ellipse"
+      : tool === "pole"
+      ? "Click a line, then a circle or ellipse"
+      : tool === "chord"
+      ? "Click a circle, then a line"
+      : tool === "arc"
+      ? "Click center, start, then end direction clockwise"
+      : tool === "reflect"
+      ? "Click a point, then its reflection axis"
+      : ["triangle", "circle3", "anglebisector"].includes(tool)
+      ? "Click three points"
+      : tool === "circlefixed"
+      ? "Click the center"
+      : tool === "regular"
+      ? "Click two adjacent vertices"
+      : ["bisector", "fixedsegment"].includes(tool)
+      ? "Click two points"
+      : tool === "polygon"
+      ? "Click vertices, then click the first point to close"
+      : tool === "area"
+      ? "Click a polygon, circle or ellipse to measure its area"
+      : tool === "length"
+      ? "Click a segment, vector, circle, arc or ellipse"
+      : ["text", "comment", "number", "expression", "image"].includes(tool)
+      ? "Click to place " + tool
+      : tool === "angle"
+      ? "Click three points, with the vertex second"
+      : tool === "onshape"
+      ? "Click an object to place a constrained point"
+      : tool === "circle"
+      ? "Click a center point, then a point on the circle"
+      : tool === "intersection"
+      ? "Click two objects to mark their intersection"
+      : tool === "midpoint"
+      ? "Click two points to construct their midpoint"
+      : (tool === "parallel" || tool === "perpendicular" || tool === "foot")
+      ? "Click a point, then a line or segment"
+      : "Click two points to create a " + tool;
+    setStatus("Tool: " + tool);
+  }
+  $("#toolPicker").onchange = (e) => setTool(e.target.value);
+  function restore(from, to) {
+    if (!from.length) return;
+    previewCache = null;
+    to.push(JSON.stringify({ objects, name, lastTransform }));
+    ({ objects, name, lastTransform = null } = JSON.parse(from.pop()));
+    pending = [];
+    intersectionsPreview = [];
+    hover = null;
+    selected = null;
+    $("#drawingName").textContent = name;
+    buttons();
+    draw();
+  }
+  $("#undo").onclick = () => restore(history, future);
+  $("#redo").onclick = () => restore(future, history);
+  $("#new").onclick = () => {
+    saveHistory();
+    objects = [];
+    selected = null;
+    pending = [];
+    intersectionsPreview = [];
+    lastTransform = null;
+    name = "Untitled construction";
+    $("#drawingName").textContent = name;
+    draw();
+    setStatus("New drawing");
+  };
+  function validateDocument(doc) {
+    if (
+      !doc || doc.format !== "DynaGeoWeb" || !Array.isArray(doc.objects) ||
+      doc.version !== 1
+    ) throw Error("Unsupported drawing format");
+    if (doc.name !== undefined && typeof doc.name !== "string") {
+      throw Error("Invalid drawing name");
+    }
+    const allowed = new Set([
+      "point",
+      "line",
+      "ray",
+      "segment",
+      "vector",
+      "circle",
+      "arc",
+      "ellipse",
+      "ellipsearc",
+      "inverseCurve",
+      "mappedCurve",
+      "polygon",
+      "distance",
+      "length",
+      "angle",
+      "area",
+      "text",
+      "comment",
+      "image",
+      "number",
+      "expression",
+    ]);
+    const ids = new Set();
+    for (const o of doc.objects) {
+      if (
+        !o || !allowed.has(o.type) || typeof o.id !== "number" ||
+        !Number.isFinite(o.id) || ids.has(o.id) || typeof o.label !== "string"
+      ) throw Error("Invalid object");
+      ids.add(o.id);
+      if (
+        ["point", "text", "comment", "image", "number", "expression"].includes(
+          o.type,
+        ) && (!Number.isFinite(o.x) || !Number.isFinite(o.y))
+      ) throw Error("Invalid object coordinates");
+      if (
+        o.type === "image" &&
+        (typeof o.data !== "string" || !o.data.startsWith("data:image/") ||
+          !Number.isFinite(o.width) || !Number.isFinite(o.height) ||
+          o.width <= 0 || o.height <= 0)
+      ) throw Error("Invalid image");
+      if (
+        o.type === "number" &&
+        (!Number.isFinite(o.value) || typeof o.name !== "string")
+      ) throw Error("Invalid number");
+      if (
+        o.type === "expression" &&
+        (typeof o.name !== "string" || typeof o.expression !== "string")
+      ) throw Error("Invalid expression");
+      if (["text", "comment"].includes(o.type) && typeof o.text !== "string") {
+        throw Error("Invalid text");
+      }
+      if (
+        o.type === "polygon" &&
+        (!Array.isArray(o.points) || o.points.length < 3)
+      ) throw Error("Invalid polygon");
+      const required = {
+        line: ["a", "b"],
+        ray: ["a", "b"],
+        segment: ["a", "b"],
+        vector: ["a", "b"],
+        circle: ["a", "b"],
+        arc: ["a", "b", "c"],
+        ellipse: ["a", "b", "c"],
+        ellipsearc: ["a", "b", "c", "d"],
+        distance: ["a", "b"],
+        angle: ["a", "b", "c"],
+        area: ["polygon"],
+        length: ["shape"],
+      }[o.type] || [];
+      if (
+        required.some((key) =>
+          typeof o[key] !== "number" || !Number.isFinite(o[key])
+        )
+      ) throw Error("Invalid object references");
+      if (
+        o.type === "inverseCurve" &&
+        (!o.inverseDomain || typeof o.inverseDomain.source !== "number" ||
+          typeof o.inverseDomain.circle !== "number")
+      ) throw Error("Invalid inverted curve");
+      if (
+        o.type === "mappedCurve" &&
+        (!o.mappedDomain || typeof o.mappedDomain.source !== "number" ||
+          !o.mappedDomain.spec || typeof o.mappedDomain.spec.kind !== "string")
+      ) throw Error("Invalid mapped curve");
+      if (o.dependency) {
+        const dep = o.dependency,
+          type = dep.type || "intersection",
+          fields = {
+            intersection: ["objects"],
+            radical: ["circles"],
+            midpoint: ["points"],
+            direction: ["point", "line"],
+            fixedlength: ["points"],
+            circumcenter: ["points"],
+            bisector: ["points"],
+            anglebisector: ["points"],
+            regular: ["a", "b"],
+            offset: ["center"],
+            onshape: ["object"],
+            foot: ["point", "line"],
+            reflect: ["point", "line"],
+            rotate: ["point", "center"],
+            dilate: ["point", "center"],
+            transform: ["source"],
+            inversion: ["source", "circle"],
+            inverseShape: ["source", "circle", "result"],
+            quarter: ["a", "b"],
+            circleline: ["point", "circle"],
+            curveTangent: ["point", "curve"],
+            polar: ["point", "circle"],
+            pole: ["line", "circle"],
+          }[type];
+        if (!fields || fields.some((key) => dep[key] === undefined)) {
+          throw Error("Invalid point dependency");
+        }
+        if (
+          type === "radical" &&
+          (!Array.isArray(dep.circles) || dep.circles.length !== 2)
+        ) throw Error("Invalid circle references");
+        if (
+          (type === "intersection" ||
+            [
+              "midpoint",
+              "fixedlength",
+              "circumcenter",
+              "bisector",
+              "anglebisector",
+            ].includes(type)) &&
+          !Array.isArray(dep[type === "intersection" ? "objects" : "points"])
+        ) throw Error("Invalid dependency references");
+        if (
+          type === "intersection" &&
+          (!Number.isInteger(dep.branch) || dep.branch < 0)
+        ) throw Error("Invalid intersection branch");
+        if (type === "onshape" && !Number.isFinite(dep.t)) {
+          throw Error("Invalid point parameter");
+        }
+        if (
+          type === "fixedlength" &&
+          (!Number.isFinite(dep.length) || dep.length <= 0)
+        ) throw Error("Invalid segment length");
+        if (
+          type === "regular" &&
+          (!Number.isInteger(dep.count) || dep.count < 3 ||
+            !Number.isInteger(dep.index) || dep.index < 2 ||
+            dep.index >= dep.count)
+        ) throw Error("Invalid regular polygon");
+        if (
+          type === "offset" && (!Number.isFinite(dep.radius) || dep.radius <= 0)
+        ) throw Error("Invalid radius");
+      }
+    }
+    const byId = new Map(doc.objects.map((o) => [o.id, o]));
+    for (const o of doc.objects) {
+      if (parentIds(o).some((id) => !ids.has(id))) {
+        throw Error("Drawing contains a missing parent object");
+      }
+      if (
+        o.dependency?.type === "inverseShape" && !ids.has(o.dependency.result)
+      ) throw Error("Drawing contains a missing inverted object");
+    }
+    const visited = new Set(), visiting = new Set();
+    function visit(o) {
+      if (visiting.has(o.id)) {
+        throw Error("Drawing contains a circular dependency");
+      }
+      if (visited.has(o.id)) return;
+      visiting.add(o.id);
+      for (const id of parentIds(o)) visit(byId.get(id));
+      visiting.delete(o.id);
+      visited.add(o.id);
+    }
+    for (const o of doc.objects) visit(o);
+  }
+  function exportDoc() {
+    const data = {
+      format: "DynaGeoWeb",
+      version: 1,
+      name,
+      objects,
+      lastTransform,
+    };
+    const blob = new Blob([JSON.stringify(data, null, 2)], {
+        type: "application/json",
+      }),
+      a = document.createElement("a");
+    a.href = URL.createObjectURL(blob);
+    a.download = name.toLowerCase().replace(/[^a-z0-9]+/g, "-") + ".json";
+    a.click();
+    URL.revokeObjectURL(a.href);
+    setStatus("Drawing saved");
+  }
+  $("#save").onclick = exportDoc;
+  $("#open").onclick = () => $("#file").click();
+  $("#file").onchange = async (e) => {
+    const f = e.target.files[0];
+    if (!f) return;
+    try {
+      const doc = JSON.parse(await f.text());
+      validateDocument(doc);
+      const previous = {
+        objects,
+        name,
+        lastTransform,
+        nextId,
+        pending,
+        intersectionsPreview,
+        selected,
+        history: history.slice(),
+        future: future.slice(),
+      };
+      try {
+        saveHistory();
+        objects = doc.objects;
+        nextId = objects.reduce(
+          (n, o) =>
+            Number.isSafeInteger(o.id) &&
+              o.id < Number.MAX_SAFE_INTEGER - 100000
+              ? Math.max(n, o.id)
+              : n,
+          nextId,
+        );
+        lastTransform = doc.lastTransform || null;
+        pending = [];
+        intersectionsPreview = [];
+        name = doc.name || "Imported construction";
+        $("#drawingName").textContent = name;
+        selected = null;
+        draw();
+      } catch (err) {
+        ({
+          objects,
+          name,
+          lastTransform,
+          nextId,
+          pending,
+          intersectionsPreview,
+          selected,
+          history,
+          future,
+        } = previous);
+        $("#drawingName").textContent = name;
+        buttons();
+        draw();
+        throw err;
+      }
+      setStatus("Drawing opened");
+    } catch (err) {
+      setStatus("Could not open this file: " + err.message);
+    }
+    e.target.value = "";
+  };
+  $("#imageFile").onchange = (e) => {
+    const file = e.target.files[0], p = imagePosition;
+    e.target.value = "";
+    imagePosition = null;
+    if (!file || !p) return;
+    const reader = new FileReader();
+    reader.onload = () => {
+      if (
+        typeof reader.result !== "string" ||
+        !reader.result.startsWith("data:image/")
+      ) {
+        setStatus("Could not load image");
+        return;
+      }
+      saveHistory();
+      objects.push({
+        id: newId(),
+        type: "image",
+        label: "Image",
+        data: reader.result,
+        x: p.x,
+        y: p.y,
+        width: 160,
+        height: 120,
+      });
+      draw();
+      setStatus("Image added");
+    };
+    reader.onerror = () => setStatus("Could not load image");
+    reader.readAsDataURL(file);
+  };
+  $("#editObject").onclick = () => {
+    const o = objects.find((v) => v.id === selected);
+    if (!o) {
+      setStatus("Select an object first");
+      return;
+    }
+    if (o.type === "number") {
+      const value = prompt("Numeric value", String(o.value));
+      if (value === null) return;
+      if (!value.trim() || !Number.isFinite(Number(value))) {
+        setStatus("Enter a valid number");
+        return;
+      }
+      saveHistory();
+      o.value = Number(value);
+    } else if (o.type === "expression") {
+      const value = prompt("Expression", o.expression);
+      if (value === null) return;
+      const vars = expressionValues(o.id);
+      try {
+        DynaExpressions.evaluate(value, vars);
+      } catch (e) {
+        setStatus(e.message);
+        return;
+      }
+      saveHistory();
+      o.expression = value;
+    } else if (o.type === "text" || o.type === "comment") {
+      const value = prompt(
+        o.type === "comment" ? "Comment text" : "Annotation text",
+        o.text,
+      );
+      if (value === null) return;
+      saveHistory();
+      o.text = value;
+    } else if (o.type === "image") {
+      const width = prompt("Image width", String(o.width));
+      if (width === null) return;
+      const height = prompt("Image height", String(o.height));
+      if (height === null) return;
+      if (
+        !Number.isFinite(Number(width)) || !Number.isFinite(Number(height)) ||
+        Number(width) <= 0 || Number(height) <= 0
+      ) {
+        setStatus("Enter positive dimensions");
+        return;
+      }
+      saveHistory();
+      o.width = Number(width);
+      o.height = Number(height);
+    } else {
+      setStatus("Select a text, image, number or expression");
+      return;
+    }
+    draw();
+    setStatus("Object updated");
+  };
+  $("#gridSnap").onclick = () => {
+    snap = !snap;
+    $("#gridSnap").textContent = "Snap: " + (snap ? "on" : "off");
+    setStatus("Grid snapping " + (snap ? "on" : "off"));
+  };
+  $("#pointOptions").onclick = () => {
+    const o = objects.find((x) => x.id === selected);
+    if (!o || o.type !== "point" || o.hidden) {
+      setStatus("Select a point first");
+      return;
+    }
+    const action = prompt(
+      "Point action: coordinates, fix, unfix, or release",
+      o.dependency?.type === "onshape" ? "release" : "coordinates",
+    );
+    if (action === null) return;
+    switch (action.trim().toLowerCase()) {
+      case "fix":
+        if (o.dependency) {
+          setStatus(
+            "Only free points can be fixed; release a bound point first",
+          );
+          return;
+        }
+        saveHistory();
+        o.fixed = true;
+        break;
+      case "unfix":
+        saveHistory();
+        o.fixed = false;
+        break;
+      case "release":
+        if (o.dependency?.type !== "onshape") {
+          setStatus("Point is not bound to an object");
+          return;
+        }
+        saveHistory();
+        delete o.dependency;
+        break;
+      case "coordinates": {
+        if (o.dependency) {
+          setStatus("Release the point before editing coordinates");
+          return;
+        }
+        const x = prompt("X coordinate", String(o.x));
+        if (x === null) return;
+        const y = prompt("Y coordinate", String(displayY(o.y)));
+        if (y === null) return;
+        if (
+          !x.trim() || !y.trim() || !Number.isFinite(Number(x)) ||
+          !Number.isFinite(Number(y))
+        ) {
+          setStatus("Enter valid coordinates");
+          return;
+        }
+        saveHistory();
+        o.x = Number(x);
+        o.y = -Number(y);
+        break;
+      }
+      default:
+        setStatus("Unknown point action");
+        return;
+    }
+    draw();
+    setStatus("Point updated");
+  };
+  $("#rename").onclick = () => {
+    const n = prompt("Drawing name", name);
+    if (n?.trim()) {
+      name = n.trim();
+      $("#drawingName").textContent = name;
+      setStatus("Drawing renamed");
+    }
+  };
+  $("#zoomIn").onclick = () => scale(1.2);
+  $("#zoomOut").onclick = () => scale(1 / 1.2);
+  function scale(m) {
+    zoom = Math.max(.3, Math.min(4, zoom * m));
+    $("#zoomText").textContent = Math.round(zoom * 100) + "%";
+    draw();
+  }
+  $("#fit").onclick = () => {
+    zoom = 1;
+    pan = { x: 0, y: 0 };
+    $("#zoomText").textContent = "100%";
+    draw();
+  };
+  addEventListener("keydown", (e) => {
+    if (e.target.matches("input, select, textarea")) return;
+    const keys = {
+      v: "select",
+      p: "point",
+      l: "line",
+      s: "segment",
+      c: "circle",
+      i: "intersection",
+      m: "midpoint",
+    };
+    if (!e.ctrlKey && !e.metaKey && !e.altKey && keys[e.key.toLowerCase()]) {
+      setTool(keys[e.key.toLowerCase()]);
+    }
+    if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "z") {
+      e.preventDefault();
+      (e.shiftKey ? $("#redo") : $("#undo")).click();
+    }
+    if (e.key === "Escape") {
+      pending = [];
+      intersectionsPreview = [];
+      draw();
+    }
+  });
+  addEventListener("resize", resize);
+  buttons();
+  resize();
 })();

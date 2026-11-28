@@ -28,8 +28,7 @@ const listeners={};
 const sandbox = {DynaExpressions:globalThis.DynaExpressions,DynaGeometry:globalThis.DynaGeometry,DynaRational:globalThis.DynaRational,document:{querySelector:element,querySelectorAll:s=>s==='.tool'?tools:[]},
   addEventListener(type,callback){listeners[type]=callback}, devicePixelRatio:1, prompt:()=>null, console, Math, Date, Blob, URL, Image:class{constructor(){this.complete=true;this.naturalWidth=10}}, FileReader:class{readAsDataURL(){this.result='data:image/png;base64,AA==';this.onload()}}};
 let source=fs.readFileSync('app.js','utf8');
-source=source.replace('buttons();resize();\n})();', `buttons();resize();
-  globalThis.api={setTool,construct,draw,setSelected(id){selected=id},expressionValues,hoverTarget,visibleLine,overlapStatus,previewIntersections,get objects(){return objects},set objects(v){objects=v},intersections,nearest};
+source=source.replace(/\}\)\(\);\s*$/, `globalThis.api={setTool,construct,draw,setSelected(id){selected=id},expressionValues,hoverTarget,visibleLine,overlapStatus,previewIntersections,get objects(){return objects},set objects(v){objects=v},intersections,nearest};
 })();`);
 vm.runInNewContext(source,sandbox);
 const api=sandbox.api;
