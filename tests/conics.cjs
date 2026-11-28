@@ -14,4 +14,6 @@ assert.equal(inverseCrossings.length,4);
 for(const p of inverseCrossings){const d=p.x*p.x+p.y*p.y;assert.ok(Math.abs((p.x/d)**2/4+(p.y/d)**2-1)<1e-6)}
 const nearMiss={center:{x:3.00001,y:0},u:{x:1,y:0},v:{x:0,y:1}};
 assert.equal(intersectConics(ellipse,nearMiss).length,0);
+const roots=globalThis.DynaGeometry.realRoots([150000000,-250000001.5,-99999997.5,1]);
+for(const expected of [-3,.5,1e8])assert.ok(roots.some(x=>Math.abs(x-expected)<1e-6*Math.max(1,Math.abs(expected))));
 console.log('Conic intersections: OK');

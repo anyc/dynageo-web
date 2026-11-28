@@ -1,28 +1,21 @@
 (function (root) {
   // Real roots are isolated between derivative roots, including repeated roots.
   function realRoots(coefficients) {
-    const c=coefficients.slice();
-    const scale=Math.max(...c.map(Math.abs));
-    if(!scale)return [];
-    while(c.length>1&&Math.abs(c.at(-1))<scale*1e-14)c.pop();
-    const degree=c.length-1;
-    if(!degree)return [];
-    if(degree===1)return [-c[0]/c[1]];
-    const evalAt=x=>c.reduceRight((v,a)=>v*x+a,0);
-    const errorAt=x=>Math.max(scale*1e-12,c.reduceRight((v,a)=>v*Math.abs(x)+Math.abs(a),0)*1e-10);
-    const bound=1+Math.max(...c.slice(0,-1).map(v=>Math.abs(v/c.at(-1))));
-    const critical=realRoots(c.slice(1).map((v,i)=>v*(i+1))).filter(x=>x>-bound&&x<bound).sort((a,b)=>a-b);
-    const cuts=[-bound,...critical,bound],roots=[];
-    for(const x of critical)if(Math.abs(evalAt(x))<=errorAt(x))roots.push(x);
-    for(let i=0;i<cuts.length-1;i++){
-      let a=cuts[i],b=cuts[i+1],fa=evalAt(a),fb=evalAt(b);
-      if(fa===0)roots.push(a);
-      if(fa*fb>=0)continue;
-      for(let j=0;j<100;j++){const m=(a+b)/2,fm=evalAt(m);if(fa*fm<=0){b=m;fb=fm}else{a=m;fa=fm}}
-      roots.push((a+b)/2);
+    const scale=Math.max(...coefficients.map(Math.abs));if(!scale||!Number.isFinite(scale))return [];
+    const c=coefficients.map(x=>x/scale);while(c.length>1&&Math.abs(c.at(-1))<1e-14)c.pop();
+    function within(p){
+      const magnitude=Math.max(...p.map(Math.abs));if(!magnitude)return [];
+      while(p.length>1&&Math.abs(p.at(-1))<magnitude*1e-14)p.pop();
+      const degree=p.length-1;if(!degree)return [];if(degree===1){const x=-p[0]/p[1];return x>=-1-1e-12&&x<=1+1e-12?[Math.max(-1,Math.min(1,x))]:[]}
+      const evaluate=x=>p.reduceRight((v,a)=>v*x+a,0),tolerance=x=>Math.max(magnitude*1e-12,p.reduceRight((v,a)=>v*Math.abs(x)+Math.abs(a),0)*1e-10),critical=within(p.slice(1).map((v,i)=>v*(i+1))).filter(x=>x> -1&&x<1).sort((a,b)=>a-b),cuts=[-1,...critical,1],roots=[];
+      for(const x of cuts)if(Math.abs(evaluate(x))<=tolerance(x))roots.push(x);
+      for(let i=0;i<cuts.length-1;i++){let a=cuts[i],b=cuts[i+1],fa=evaluate(a),fb=evaluate(b);if(fa*fb>=0)continue;for(let j=0;j<80;j++){const m=(a+b)/2,fm=evaluate(m);if(fa*fm<=0){b=m;fb=fm}else{a=m;fa=fm}}roots.push((a+b)/2)}
+      return roots.sort((a,b)=>a-b).filter((x,i,arr)=>!i||Math.abs(x-arr[i-1])>1e-8);
     }
-    return roots.sort((a,b)=>a-b).filter((x,i,arr)=>!i||Math.abs(x-arr[i-1])>1e-7*Math.max(1,Math.abs(x)));
+    const central=within(c.slice()),outer=within(c.slice().reverse()).filter(x=>Math.abs(x)>1e-14&&Math.abs(x)<1-1e-10).map(x=>1/x);
+    return [...central,...outer].sort((a,b)=>a-b).filter((x,i,arr)=>!i||Math.abs(x-arr[i-1])>1e-7*Math.max(1,Math.abs(x)));
   }
+
   // Ellipses are center + u*cos(t) + v*sin(t); circles use orthogonal u,v.
   function intersectConics(first,second) {
     const {center:c,u,v}=first,{center:d,u:w,v:z}=second,det=w.x*z.y-w.y*z.x;
