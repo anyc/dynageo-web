@@ -68,6 +68,9 @@ api.objects[2].x=100;api.objects[3].x=100;api.draw();assert.equal(invCenter.x,50
 api.objects=[];tool('point',p(0,0),p(100,0));tool('circle',p(0,0),p(100,0));sandbox.prompt=()=> '2,0,0,1,0,0';tool('affine',p(0,100));const ellipseForIntersection=api.objects.find(o=>o.type==='ellipse');
 tool('point',p(-300,0),p(300,0));tool('segment',p(-300,0),p(300,0));const secant=api.objects.find(o=>o.type==='segment');let crossings=api.intersections(ellipseForIntersection,secant);assert.equal(crossings.length,2);assert.ok(Math.abs(crossings[0].x+200)<1e-7);assert.ok(Math.abs(crossings[1].x-200)<1e-7);
 api.objects.find(o=>o.id===secant.b).x=0;api.draw();crossings=api.intersections(ellipseForIntersection,secant);assert.equal(crossings.length,1);
+// An inverted segment keeps its finite domain when intersected.
+api.objects=[];tool('point',p(0,0),p(100,0),p(200,-100),p(200,100),p(-300,0),p(300,0));tool('circle',p(0,0),p(100,0));tool('segment',p(200,-100),p(200,100));tool('line',p(-300,0),p(300,0));tool('invert',p(200,30),p(0,100));
+const invertedSegment=api.objects.find(o=>o.inverseDomain);assert.ok(invertedSegment);const xAxis=api.objects.find(o=>o.label==='L1');const segmentCrossings=api.intersections(invertedSegment,xAxis);assert.equal(segmentCrossings.length,1);assert.ok(Math.abs(segmentCrossings[0].x-50)<1e-7);
 // A point and tangent remain attached to an affine ellipse.
 api.objects=[];tool('point',p(0,0),p(100,0));tool('circle',p(0,0),p(100,0));sandbox.prompt=()=> '2,0,0,1,0,0';tool('affine',p(0,100));
 tool('onshape',p(200,0));const ellipsePoint=api.objects.filter(o=>o.type==='point'&&!o.hidden).at(-1);assert.equal(ellipsePoint.x,200);
