@@ -42,6 +42,12 @@ for(let trial=0;trial<20;trial++){
 }
 // Consecutive inversions in the same circle cancel before complexity checks.
 let repeated=4;const chain=[];for(let i=0;i<12;i++){const shape={id:1000+i,type:'inverseCurve',inverseDomain:{source:repeated,circle:7}};chain.push(shape);repeated=shape.id}const p={id:1200,type:'point',x:-3,y:0},q={id:1201,type:'point',x:3,y:0},axis={id:1202,type:'line',a:1200,b:1201};objects.push(...chain,p,q,axis);assert.ok(api.canIntersect(get(repeated),axis,get));const restored=api.intersect(get(repeated),axis,get,map);assert.equal(restored.length,2);assert.ok(restored.every(p=>Math.abs(Math.abs(p.x)-2)<1e-7));objects.splice(-chain.length-3);
+// The exact solver retains tangent contact after six inversions.
+{
+ let source=4;const added=[];for(let i=0;i<6;i++){const center={id:1300+i*3,type:'point',x:3*Math.cos(i*1.5+.3),y:3*Math.sin(i*1.5+.3)},edge={id:1301+i*3,type:'point',x:center.x+1.5,y:center.y},circle={id:1302+i*3,type:'circle',a:center.id,b:edge.id},shape={id:1400+i,type:'inverseCurve',inverseDomain:{source,circle:circle.id}};added.push(center,edge,circle,shape);source=shape.id}objects.push(...added);
+ function forward(theta){let p={x:2*Math.cos(theta),y:Math.sin(theta)};for(let i=0;i<6;i++){const c=get(1300+i*3),dx=p.x-c.x,dy=p.y-c.y,d=dx*dx+dy*dy;p={x:c.x+2.25*dx/d,y:c.y+2.25*dy/d}}return p}
+ const known=forward(.47),before=forward(.47-1e-5),after=forward(.47+1e-5),dx=after.x-before.x,dy=after.y-before.y,p={id:1500,type:'point',x:known.x-dx,y:known.y-dy},q={id:1501,type:'point',x:known.x+dx,y:known.y+dy},line={id:1502,type:'line',a:1500,b:1501};objects.push(p,q,line);assert.ok(!api.isApproximate(get(source),line,get));const crossings=api.intersect(get(source),line,get,map);assert.ok(crossings.some(p=>Math.hypot(p.x-known.x,p.y-known.y)<1e-4));p.x=1e8;p.y=-1;q.x=1e8;q.y=1;assert.equal(api.intersect(get(source),line,get,map).length,0);objects.splice(-added.length-3);
+}
 // Deeper histories use the numerical fallback, including tangent contact.
 {
  let source=4;const added=[];for(let i=0;i<7;i++){const center={id:1300+i*3,type:'point',x:3*Math.cos(i*1.5+.3),y:3*Math.sin(i*1.5+.3)},edge={id:1301+i*3,type:'point',x:center.x+1.5,y:center.y},circle={id:1302+i*3,type:'circle',a:center.id,b:edge.id},shape={id:1400+i,type:'inverseCurve',inverseDomain:{source,circle:circle.id}};added.push(center,edge,circle,shape);source=shape.id}objects.push(...added);
