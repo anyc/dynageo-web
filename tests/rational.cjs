@@ -18,4 +18,8 @@ for(const p of actual){const d=p.x*p.x+p.y*p.y;assert.ok(Math.abs((p.x/d)**2/4+(
 const shifted=api.intersect(get(8),get(13),get,map);
 assert.equal(shifted.length,3);
 for(const p of shifted){const d=p.x*p.x+p.y*p.y,dx=p.x-1,e=dx*dx+p.y*p.y;assert.ok(Math.abs((p.x/d)**2/4+(p.y/d)**2-1)<1e-5);assert.ok(Math.abs((dx/e)**2/4+(p.y/e)**2-1)<1e-5)}
+let seed=52971;const random=()=>((seed=(seed*1664525+1013904223)>>>0)/2**32);
+for(let i=0;i<40;i++){
+ const theta=random()*2*Math.PI,px=2*Math.cos(theta),py=Math.sin(theta),d=px*px+py*py,known={x:px/d,y:py/d},angle=random()*2*Math.PI,r=.2+random(),center={id:200,type:'point',x:known.x+r*Math.cos(angle),y:known.y+r*Math.sin(angle)},edge={id:201,type:'point',x:center.x+r,y:center.y},circle={id:202,type:'circle',a:200,b:201};objects.push(center,edge,circle);const crossings=api.intersect(get(8),circle,get,map);assert.ok(crossings.some(p=>Math.hypot(p.x-known.x,p.y-known.y)<1e-4),`missing known composed crossing ${i}`);objects.splice(-3,3);
+}
 console.log('Composed curve intersections: OK');

@@ -10,3 +10,5 @@
 #toolPicker:focus-visible{outline:2px solid #287d72;outline-offset:2px}
 @media(max-width:900px){.topbar{gap:10px}.tools{min-width:160px}.actions{min-width:0;overflow-x:auto}.actions button{flex-shrink:0}}
 @media(max-width:640px){.topbar{height:100px;min-height:0;flex-wrap:wrap}.brand{height:34px}.tools{order:2;width:auto;height:34px;min-width:0;flex:1}.actions{order:3;width:100%;height:39px;margin:0;overflow-x:auto;justify-content:flex-start}.actions button:not(#undo):not(#redo):not(.primary){display:block}.actions i{display:block}#toolPicker{height:34px;max-width:none}main{height:calc(100vh - 100px)}.hint{max-width:calc(100% - 24px);overflow:hidden;text-overflow:ellipsis}}
+
+.notice{position:absolute;top:16px;left:18px;max-width:calc(100% - 36px);padding:7px 11px;border:1px solid #e4ebeb;border-radius:7px;background:rgba(255,255,255,.94);color:#687b80;font-size:11px;pointer-events:none}

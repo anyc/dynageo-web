@@ -148,7 +148,7 @@ tool('segment',p(0,0),p(50,0));api.setTool('length');assert.equal(api.hoverTarge
 // Pointer input and grid snapping use the same world coordinates.
 api.objects=[];api.setTool('point');element('#gridSnap').click();element('#board').onpointerdown({pointerId:1,clientX:433,clientY:348});assert.equal(api.objects[0].x,40);assert.equal(api.objects[0].y,40);element('#gridSnap').click();
 // Coordinate entry and numeric annotations retain their values.
-api.objects=[];let replies=['12.5','-4'];sandbox.prompt=()=>replies.shift();tool('coordinates',p(0,0));assert.equal(api.objects[0].x,12.5);assert.equal(api.objects[0].y,-4);
+api.objects=[];let replies=['12.5','-4'];sandbox.prompt=()=>replies.shift();tool('coordinates',p(0,0));assert.equal(api.objects[0].x,12.5);assert.equal(api.objects[0].y,4);assert.equal(api.expressionValues().A_x,12.5);assert.equal(api.expressionValues().A_y,-4);
 replies=['n1','3'];sandbox.prompt=()=>replies.shift();tool('number',p(30,30));replies=['twice','n1*2'];tool('expression',p(40,40));assert.equal(api.expressionValues().twice,6);
 sandbox.prompt=()=> 'Updated comment';tool('comment',p(50,50));assert.ok(api.objects.some(o=>o.type==='comment'&&o.text==='Updated comment'));
 // Undefined geometry propagates through later constructions and recovers.
