@@ -32,12 +32,68 @@
     previewCache = null,
     geometryDirty = true;
   const imageCache = new Map();
+  const curveLengthCache = new Map();
   let imagePosition = null, nextId = Date.now() * 1000;
   function newId() {
     return ++nextId;
   }
   function lengthOf(shape) {
-    if (!shape || shape.inverseDomain || shape.mappedDomain) return null;
+    if (!shape) return null;
+    if (shape.inverseDomain || shape.mappedDomain) {
+      if (curveLengthCache.has(shape.id)) return curveLengthCache.get(shape.id);
+      if (shape.inverseDomain) {
+        const source = objects.find((o) => o.id === shape.inverseDomain.source);
+        const circle = objects.find((o) => o.id === shape.inverseDomain.circle);
+        const center = objects.find((o) => o.id === circle?.a);
+        if (source && center && !source.inverseDomain && !source.mappedDomain) {
+          const parameter = shapeParameter(source, center);
+          const nearest = parameter === null
+            ? null
+            : shapePoint(source, parameter);
+          if (
+            nearest && Math.hypot(nearest.x - center.x, nearest.y - center.y) <=
+              1e-10 * Math.max(1, Math.abs(center.x), Math.abs(center.y))
+          ) {
+            curveLengthCache.set(shape.id, null);
+            return null;
+          }
+        }
+      }
+      let previous = null, estimate = null;
+      for (let samples = 32; samples <= 2048; samples *= 2) {
+        let sum = 0, last = parametricPosition(shape, 0), valid = !!last;
+        for (let i = 1; valid && i <= samples; i++) {
+          const point = parametricPosition(shape, i / samples);
+          if (
+            !point || !Number.isFinite(point.x) || !Number.isFinite(point.y)
+          ) {
+            valid = false;
+            break;
+          }
+          sum += Math.hypot(point.x - last.x, point.y - last.y);
+          last = point;
+        }
+        if (!valid || !Number.isFinite(sum)) break;
+        if (
+          previous !== null &&
+          Math.abs(sum - previous) <= 1e-5 * Math.max(1, sum)
+        ) {
+          const labelPoint = parametricPosition(shape, 0.5);
+          if (labelPoint) {
+            estimate = {
+              value: sum,
+              x: labelPoint.x,
+              y: labelPoint.y,
+              approximate: true,
+            };
+          }
+          break;
+        }
+        previous = sum;
+      }
+      curveLengthCache.set(shape.id, estimate);
+      return estimate;
+    }
     const a = objects.find((o) => o.id === shape.a),
       b = objects.find((o) => o.id === shape.b),
       c = objects.find((o) => o.id === shape.c);
@@ -190,6 +246,7 @@
   function saveHistory() {
     previewCache = null;
     geometryDirty = true;
+    curveLengthCache.clear();
     history.push(JSON.stringify({ objects, name, lastTransform }));
     if (history.length > 80) history.shift();
     future = [];
@@ -285,7 +342,11 @@
         ctx.scale(1 / zoom, 1 / zoom);
         ctx.font = "12px DM Sans, sans-serif";
         ctx.fillStyle = "#344e55";
-        ctx.fillText(length.value.toFixed(2), 8, -8);
+        ctx.fillText(
+          (length.approximate ? "≈" : "") + length.value.toFixed(2),
+          8,
+          -8,
+        );
         ctx.restore();
       }
     }
@@ -2541,7 +2602,7 @@
     if (tool === "length") {
       const shape = pickShape(p);
       if (!shape || !lengthOf(shape)) {
-        setStatus("Select a segment, vector, circle, arc or ellipse");
+        setStatus("Choose a finite curve whose length can be measured");
         return;
       }
       saveHistory();
@@ -3787,6 +3848,7 @@
     if (drag?.id) {
       previewCache = null;
       geometryDirty = true;
+      curveLengthCache.clear();
       const o = objects.find((x) => x.id === drag.id);
       if (o) {
         if (!drag.saved) {
@@ -3928,7 +3990,7 @@
       : tool === "area"
       ? "Click a polygon, circle or ellipse to measure its area"
       : tool === "length"
-      ? "Click a segment, vector, circle, arc or ellipse"
+      ? "Click a finite curve to measure its length"
       : ["text", "comment", "number", "expression", "image"].includes(tool)
       ? "Click to place " + tool
       : tool === "angle"
@@ -3951,6 +4013,7 @@
     if (!from.length) return;
     previewCache = null;
     geometryDirty = true;
+    curveLengthCache.clear();
     to.push(JSON.stringify({ objects, name, lastTransform }));
     ({ objects, name, lastTransform = null } = JSON.parse(from.pop()));
     pending = [];

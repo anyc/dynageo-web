@@ -6,7 +6,7 @@ A polygon is closed by selecting its first vertex again. A regular polygon uses 
 
 Distances, angles, and areas are available to expressions using their names without spaces, such as `Distance1`, `Length1`, `Angle1`, and `Area1`. Expressions support arithmetic, parentheses, `pi`, `e`, and the functions `sin`, `cos`, `tan`, `sqrt`, `abs`, `log`, and `exp`. Angles are measured in degrees; trigonometric functions take radians. Number and expression values can also be referenced by name. A point’s coordinates are available as `A_x` and `A_y` for a point named A.
 
-Save downloads a JSON drawing, including its dependencies and images; Open reads this format. The original Delphi `.geo` and `.geox` formats are not yet supported. Intersections use a numerical search for histories containing more than six circle inversions. That search is labeled approximate and may miss very close crossings. Inverted and repeatedly mapped curves are drawn using sampled points. Browser verification and additional numerical edge cases are still in progress.
+Save downloads a JSON drawing, including its dependencies and images; Open reads this format. The original Delphi `.geo` and `.geox` formats are not yet supported. Intersections use a numerical search for histories containing more than six circle inversions. That search is labeled approximate and may miss very close crossings. Inverted and repeatedly mapped curves are drawn using sampled points; their lengths are numerical estimates marked with ≈ and are omitted when they do not converge. Browser verification and additional numerical edge cases are still in progress.
 
 Run the interaction and expression checks with:
 
