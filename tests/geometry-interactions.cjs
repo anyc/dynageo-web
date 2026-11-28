@@ -43,4 +43,19 @@ let reflected=api.objects.filter(o=>o.type==='point'&&!o.hidden).at(-1);assert.e
 api.objects.find(o=>o.label==='B').x=100;api.draw();assert.equal(reflected.x,200);
 tool('translate',p(0,0),p(0,0),p(100,0));let translated=api.objects.filter(o=>o.type==='point'&&!o.hidden).at(-1);assert.equal(translated.x,100);
 api.objects.find(o=>o.label==='B').x=150;api.draw();assert.equal(translated.x,150);
+// Map a circle with a nonuniform scale and move its center.
+api.objects=[]; tool('point',p(0,0),p(100,0));tool('circle',p(0,0),p(100,0));
+sandbox.prompt=()=> '2,0,0,1,0,0';tool('affine',p(0,100));
+const ellipse=api.objects.find(o=>o.type==='ellipse');assert.ok(ellipse);
+const mappedCenter=api.objects.find(o=>o.id===ellipse.a),mappedEdge=api.objects.find(o=>o.id===ellipse.b),mappedQuarter=api.objects.find(o=>o.id===ellipse.c);
+assert.equal(mappedEdge.x,200);assert.equal(mappedQuarter.y,100);
+api.objects.find(o=>o.label==='A').x=10;api.draw();assert.equal(mappedCenter.x,20);
+// Invert a point in a circle of radius 90 centered at (10,0).
+tool('point',p(190,0));tool('invert',p(190,0),p(73.64,63.64));
+const inverse=api.objects.filter(o=>o.type==='point'&&!o.hidden).at(-1);assert.equal(inverse.x,55);
+api.objects.find(o=>o.label==='C').x=100;api.draw();assert.equal(inverse.x,100);
+// Fixed-radius circles retain their radius when the center moves.
+api.objects=[];tool('point',p(0,0));sandbox.prompt=()=> '50';tool('circlefixed',p(0,0));
+const fixed=api.objects.find(o=>o.type==='circle');let fixedEdge=api.objects.find(o=>o.id===fixed.b);assert.equal(fixedEdge.x,50);
+api.objects.find(o=>o.label==='A').x=20;api.draw();assert.equal(fixedEdge.x,70);
 console.log('Dynamic constructions and transformations: OK');
