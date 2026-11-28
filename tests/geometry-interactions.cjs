@@ -24,7 +24,7 @@ const sandbox = {DynaExpressions:globalThis.DynaExpressions,DynaGeometry:globalT
   addEventListener(){}, devicePixelRatio:1, prompt:()=>null, console, Math, Date, Blob, URL};
 let source=fs.readFileSync('app.js','utf8');
 source=source.replace('buttons();resize();\n})();', `buttons();resize();
-  globalThis.api={setTool,construct,draw,setSelected(id){selected=id},expressionValues,get objects(){return objects},set objects(v){objects=v},intersections,nearest};
+  globalThis.api={setTool,construct,draw,setSelected(id){selected=id},expressionValues,hoverTarget,get objects(){return objects},set objects(v){objects=v},intersections,nearest};
 })();`);
 vm.runInNewContext(source,sandbox);
 const api=sandbox.api;
@@ -78,7 +78,7 @@ const invertedSegment=api.objects.find(o=>o.inverseDomain);assert.ok(invertedSeg
 // Inverting an ellipse yields a curve with exact line intersections.
 api.objects=[];tool('point',p(0,0),p(100,0));tool('circle',p(0,0),p(100,0));sandbox.prompt=()=> '2,0,0,1,0,0';tool('affine',p(0,100));tool('invert',p(200,0),p(70.71,70.71));
 const invertedEllipse=api.objects.find(o=>o.type==='inverseCurve');assert.ok(invertedEllipse);
-tool('point',p(-200,0),p(200,0));tool('line',p(-200,0),p(200,0));const axis=api.objects.find(o=>o.type==='line');const inverseCrossings=api.intersections(invertedEllipse,axis);assert.equal(inverseCrossings.length,2);for(const v of inverseCrossings)assert.ok(Math.abs(Math.abs(v.x)-50)<1e-6);tool('intersection',p(150,0),p(0,100));const inverseIntersection=api.objects.filter(o=>o.type==='point'&&!o.hidden).at(-1);assert.equal(inverseIntersection.dependency.type,'intersection');assert.ok(!inverseIntersection.invalid);assert.ok(Math.abs(Math.abs(inverseIntersection.x)-50)<1e-6);
+tool('point',p(-200,0),p(200,0));tool('line',p(-200,0),p(200,0));const axis=api.objects.find(o=>o.type==='line');const inverseCrossings=api.intersections(invertedEllipse,axis);assert.equal(inverseCrossings.length,2);for(const v of inverseCrossings)assert.ok(Math.abs(Math.abs(v.x)-50)<1e-6);tool('intersection',p(150,0),p(0,100));const inverseIntersection=api.objects.filter(o=>o.type==='point'&&!o.hidden).at(-1);assert.equal(inverseIntersection.dependency.type,'intersection');assert.ok(!inverseIntersection.invalid);assert.ok(Math.abs(Math.abs(inverseIntersection.x)-50)<1e-6);sandbox.prompt=()=> '90';tool('rotate',p(0,100),p(0,0));const mappedCurve=api.objects.find(o=>o.type==='mappedCurve');assert.ok(mappedCurve);const mappedCrossings=api.intersections(mappedCurve,axis);assert.equal(mappedCrossings.length,2);for(const v of mappedCrossings)assert.ok(Math.abs(Math.abs(v.x)-100)<1e-5);const originalCircle=api.objects.find(o=>o.type==='circle');const curveCircleCrossings=api.intersections(mappedCurve,originalCircle);assert.equal(curveCircleCrossings.length,2);
 // Polygon inversion creates one bounded image curve per edge.
 api.objects=[];tool('point',p(0,0),p(100,0),p(200,0),p(300,0),p(200,100));tool('circle',p(0,0),p(100,0));tool('polygon',p(200,0),p(300,0),p(200,100),p(200,0));tool('invert',p(250,0),p(0,100));
 const inverseEdges=api.objects.filter(o=>o.inverseDomain);assert.equal(inverseEdges.length,3);assert.ok(inverseEdges.every(o=>!o.hidden));
@@ -134,7 +134,9 @@ api.objects=[];tool('point',p(0,0),p(100,0),p(0,100));tool('polygon',p(0,0),p(10
 // Areas and measured segment lengths update with their defining points.
 api.objects=[];tool('point',p(0,0),p(100,0));tool('circle',p(0,0),p(100,0));tool('area',p(0,100));assert.ok(Math.abs(api.expressionValues().Area1-Math.PI*10000)<1e-7);
 api.objects[1].x=50;api.draw();assert.ok(Math.abs(api.expressionValues().Area1-Math.PI*2500)<1e-7);
-tool('segment',p(0,0),p(50,0));tool('length',p(25,0));assert.equal(api.expressionValues().Distance1,50);
+tool('segment',p(0,0),p(50,0));api.setTool('length');assert.equal(api.hoverTarget(p(25,0)).type,'segment');assert.equal(api.hoverTarget(p(0,50)).type,'circle');tool('length',p(25,0));assert.equal(api.expressionValues().Length1,50);tool('length',p(0,50));assert.ok(Math.abs(api.expressionValues().Length2-100*Math.PI)<1e-7);
+// Pointer input and grid snapping use the same world coordinates.
+api.objects=[];api.setTool('point');element('#gridSnap').click();element('#board').onpointerdown({pointerId:1,clientX:433,clientY:348});assert.equal(api.objects[0].x,40);assert.equal(api.objects[0].y,40);element('#gridSnap').click();
 // Coordinate entry and numeric annotations retain their values.
 api.objects=[];let replies=['12.5','-4'];sandbox.prompt=()=>replies.shift();tool('coordinates',p(0,0));assert.equal(api.objects[0].x,12.5);assert.equal(api.objects[0].y,-4);
 replies=['n1','3'];sandbox.prompt=()=>replies.shift();tool('number',p(30,30));replies=['twice','n1*2'];tool('expression',p(40,40));assert.equal(api.expressionValues().twice,6);

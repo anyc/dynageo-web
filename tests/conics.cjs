@@ -9,3 +9,7 @@ const tangent={center:{x:3,y:0},u:{x:1,y:0},v:{x:0,y:1}};
 const touches=intersectConics(ellipse,tangent);assert.equal(touches.length,1);assert.ok(Math.abs(touches[0].x-2)<1e-7);
 assert.equal(intersectConics(ellipse,ellipse).length,0);
 console.log('Conic intersections: OK');
+const inverseTarget={center:{x:0,y:0},u:{x:.8,y:0},v:{x:0,y:.6}};
+const inverseCrossings=globalThis.DynaGeometry.intersectInvertedConic(ellipse,{center:{x:0,y:0},radius:1},inverseTarget);
+assert.equal(inverseCrossings.length,4);
+for(const p of inverseCrossings){const d=p.x*p.x+p.y*p.y;assert.ok(Math.abs((p.x/d)**2/4+(p.y/d)**2-1)<1e-6)}
