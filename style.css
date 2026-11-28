@@ -25,3 +25,22 @@
 main{height:calc(100vh - 116px)}
 @media(max-width:640px){.favorites{height:44px;padding:0 8px;gap:6px}.favorites-label{display:none}.favorite-toggle{font-size:10px;padding:0 6px}main{height:calc(100vh - 144px)}}
 canvas:focus-visible{outline:2px solid #287d72;outline-offset:-2px}
+/* Original DynaGeo glyphs sit beside readable labels in every tool control. */
+.tools{position:relative;overflow:visible;min-width:180px}
+.tool-menu{width:min(100%,280px)}
+.tool-menu-summary{display:flex;align-items:center;gap:7px;min-height:40px;padding:0 10px;border:1px solid #dce6e4;border-radius:8px;background:#eef7f5;color:#176d63;cursor:pointer;list-style:none;font-size:13px;font-weight:600}
+.tool-menu-summary::-webkit-details-marker{display:none}
+.tool-menu-summary:focus-visible,.menu-tool:focus-visible,.favorite-item button:focus-visible{outline:2px solid #287d72;outline-offset:2px}
+.tool-menu-caption{font-size:11px;color:#68777f}
+.tool-menu-arrow{margin-left:auto}
+.tool-menu-summary img,.menu-tool img,.favorite-choice img{object-fit:contain;flex-shrink:0;image-rendering:pixelated}
+.tool-menu-panel{position:fixed;z-index:30;top:59px;left:12px;width:min(690px,calc(100vw - 24px));max-height:calc(100vh - 75px);overflow:auto;padding:12px;background:#fff;border:1px solid #dfe8e6;border-radius:10px;box-shadow:0 12px 32px #18342f29}
+.tool-menu-group h2{margin:12px 6px 7px;color:#87949b;font-size:10px;letter-spacing:.08em;text-transform:uppercase}
+.tool-menu-group:first-child h2{margin-top:3px}
+.tool-menu-items{display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:3px}
+.menu-tool{display:flex;align-items:center;gap:8px;min-height:38px;padding:4px 8px;border:0;border-radius:6px;background:transparent;color:#344c4a;text-align:left;font:500 12px 'DM Sans',sans-serif;cursor:pointer}
+.menu-tool:hover,.menu-tool[aria-pressed="true"]{background:#e8f3f1;color:#176d63}
+.favorite-item .favorite-choice{display:flex;align-items:center;gap:5px;height:36px;padding:0 8px 0 5px;white-space:nowrap}
+.favorite-item .favorite-remove{height:36px}
+@media(max-width:640px){.tools{min-width:0}.tool-menu{width:100%}.tool-menu-summary{min-height:34px}.tool-menu-panel{top:46px;max-height:calc(100vh - 54px)}.tool-menu-items{grid-template-columns:repeat(auto-fit,minmax(150px,1fr))}}
+#activeToolLabel{min-width:0;white-space:normal;line-height:1.15;overflow-wrap:anywhere}

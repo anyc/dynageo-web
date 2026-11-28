@@ -10,69 +10,93 @@
   <header class="topbar">
     <div class="brand"><span class="brand-mark">△</span><span>DynaGeo <small>WEB</small></span></div>
     <nav class="tools" aria-label="Construction tools">
-      <label for="toolPicker">Tool</label>
-      <select id="toolPicker" aria-label="Choose a construction tool">
-        <optgroup label="Select and points">
-          <option value="select" title="Select and move (V)">↖ Select</option>
-          <option value="delete" title="Delete an object and its dependents">⌫ Delete</option>
-          <option value="point" title="Free point (P)">• Point</option>
-          <option value="coordinates" title="Create a point from coordinates">⊞ Coordinates</option>
-          <option value="onshape" title="Point constrained to a line, ray, segment or circle">⊙ Point on object</option>
-          <option value="bind" title="Bind an existing point to a line, ray, segment or circle">⛓ Bind point</option>
-          <option value="intersection" title="Intersection (I)">× Intersect</option>
-          <option value="midpoint" title="Midpoint of two points (M)">◇ Midpoint</option>
-        </optgroup>
-        <optgroup label="Lines and shapes">
-          <option value="segment" title="Segment between two points (S)">╱ Segment</option>
-          <option value="fixedsegment" title="Segment with specified length">↦ Fixed-length segment</option>
-          <option value="line" title="Line through two points (L)">⟋ Line</option>
-          <option value="ray" title="Ray through two points">↗ Ray</option>
-          <option value="vector" title="Vector from two points">→ Vector</option>
-          <option value="circle" title="Circle by center and point (C)">○ Circle</option>
-          <option value="circlefixed" title="Circle with specified radius">◉ Circle with fixed radius</option>
-          <option value="circle3" title="Circle through three points">◌ Circle through three points</option>
-          <option value="arc" title="Clockwise arc from center, start and end direction">⌒ Clockwise arc</option>
-          <option value="triangle" title="Triangle through three points">△ Triangle</option>
-          <option value="polygon" title="Polygon: select vertices then click first point">⬠ Polygon</option>
-          <option value="regular" title="Regular polygon from two vertices">⬡ Regular polygon</option>
-        </optgroup>
-        <optgroup label="Derived constructions">
-          <option value="parallel" title="Parallel line through a point">∥ Parallel</option>
-          <option value="perpendicular" title="Perpendicular line through a point">⊥ Perpendicular</option>
-          <option value="foot" title="Perpendicular segment to a line">⊥ Perpendicular segment</option>
-          <option value="bisector" title="Perpendicular bisector of two points">⟂ Perpendicular bisector</option>
-          <option value="anglebisector" title="Angle bisector through three points">∠ Angle bisector</option>
-          <option value="tangent" title="Tangent to a circle at a point">⊢ Tangent</option>
-          <option value="normal" title="Normal to a circle at a point">⊥ Normal</option>
-          <option value="radical" title="Radical axis of two circles">ℓ Radical axis</option>
-          <option value="chord" title="Chord cut by a line and circle">◒ Chord</option>
-          <option value="polar" title="Polar line of a point with respect to a circle or ellipse">ℓ Polar</option>
-          <option value="pole" title="Pole of a line with respect to a circle or ellipse">⊙ Pole</option>
-        </optgroup>
-        <optgroup label="Transformations">
-          <option value="translate" title="Translate an object by two points">⇢ Translation</option>
-          <option value="rotate" title="Rotate an object around a center">⟳ Rotation</option>
-          <option value="dilate" title="Dilate an object from a center">⇱ Dilation</option>
-          <option value="reflect" title="Reflect an object in a line">⇄ Reflection in a line</option>
-          <option value="reflectpoint" title="Reflect an object through a point">⦿ Point reflection</option>
-          <option value="invert" title="Invert an object in a circle">⊚ Circle inversion</option>
-          <option value="affine" title="Apply an affine map">▱ Affine</option>
-          <option value="repeatmap" title="Repeat the last transformation">↻ Repeat map</option>
-        </optgroup>
-        <optgroup label="Measurements">
-          <option value="distance" title="Measure distance">↔ Distance</option>
-          <option value="length" title="Measure a segment, vector, circle, arc, or ellipse">↔ Length</option>
-          <option value="angle" title="Measure angle using three points">∠ Measure angle</option>
-          <option value="area" title="Measure the area of a polygon, circle, or ellipse">▧ Measure area</option>
-        </optgroup>
-        <optgroup label="Annotations and values">
-          <option value="text" title="Add a text annotation">T Text</option>
-          <option value="comment" title="Place a comment">☰ Comment</option>
-          <option value="image" title="Place an image">▧ Image</option>
-          <option value="number" title="Place a numeric value"># Number</option>
-          <option value="expression" title="Place an expression">ƒ Expression</option>
-        </optgroup>
-      </select>
+      <details id="toolMenu" class="tool-menu">
+        <summary id="toolMenuSummary" class="tool-menu-summary">
+          <span class="tool-menu-caption">Tool</span>
+          <img id="activeToolIcon" src="assets/legacy-icons/select.png" alt="" width="28" height="28">
+          <span id="activeToolLabel">Select</span><span class="tool-menu-arrow" aria-hidden="true">▾</span>
+        </summary>
+        <div class="tool-menu-panel" aria-label="Choose a construction tool">
+          <section class="tool-menu-group">
+            <h2>Select and points</h2>
+            <div class="tool-menu-items">
+              <button class="menu-tool" type="button" data-tool="select" data-label="Select" aria-pressed="true" title="Select and move (V)"><img src="assets/legacy-icons/select.png" alt="" width="28" height="28"><span>Select</span></button>
+              <button class="menu-tool" type="button" data-tool="delete" data-label="Delete" aria-pressed="false" title="Delete an object and its dependents"><img src="assets/legacy-icons/delete.png" alt="" width="28" height="28"><span>Delete</span></button>
+              <button class="menu-tool" type="button" data-tool="point" data-label="Point" aria-pressed="false" title="Free point (P)"><img src="assets/legacy-icons/point.png" alt="" width="28" height="28"><span>Point</span></button>
+              <button class="menu-tool" type="button" data-tool="coordinates" data-label="Coordinates" aria-pressed="false" title="Create a point from coordinates"><img src="assets/legacy-icons/coordinates.png" alt="" width="28" height="28"><span>Coordinates</span></button>
+              <button class="menu-tool" type="button" data-tool="onshape" data-label="Point on object" aria-pressed="false" title="Point constrained to a line, ray, segment or circle"><img src="assets/legacy-icons/onshape.png" alt="" width="28" height="28"><span>Point on object</span></button>
+              <button class="menu-tool" type="button" data-tool="bind" data-label="Bind point" aria-pressed="false" title="Bind an existing point to a line, ray, segment or circle"><img src="assets/legacy-icons/bind.png" alt="" width="28" height="28"><span>Bind point</span></button>
+              <button class="menu-tool" type="button" data-tool="intersection" data-label="Intersect" aria-pressed="false" title="Intersection (I)"><img src="assets/legacy-icons/intersection.png" alt="" width="28" height="28"><span>Intersect</span></button>
+              <button class="menu-tool" type="button" data-tool="midpoint" data-label="Midpoint" aria-pressed="false" title="Midpoint of two points (M)"><img src="assets/legacy-icons/midpoint.png" alt="" width="28" height="28"><span>Midpoint</span></button>
+            </div>
+          </section>
+          <section class="tool-menu-group">
+            <h2>Lines and shapes</h2>
+            <div class="tool-menu-items">
+              <button class="menu-tool" type="button" data-tool="segment" data-label="Segment" aria-pressed="false" title="Segment between two points (S)"><img src="assets/legacy-icons/segment.png" alt="" width="28" height="28"><span>Segment</span></button>
+              <button class="menu-tool" type="button" data-tool="fixedsegment" data-label="Fixed-length segment" aria-pressed="false" title="Segment with specified length"><img src="assets/legacy-icons/fixedsegment.png" alt="" width="28" height="28"><span>Fixed-length segment</span></button>
+              <button class="menu-tool" type="button" data-tool="line" data-label="Line" aria-pressed="false" title="Line through two points (L)"><img src="assets/legacy-icons/line.png" alt="" width="28" height="28"><span>Line</span></button>
+              <button class="menu-tool" type="button" data-tool="ray" data-label="Ray" aria-pressed="false" title="Ray through two points"><img src="assets/legacy-icons/ray.png" alt="" width="28" height="28"><span>Ray</span></button>
+              <button class="menu-tool" type="button" data-tool="vector" data-label="Vector" aria-pressed="false" title="Vector from two points"><img src="assets/legacy-icons/vector.png" alt="" width="28" height="28"><span>Vector</span></button>
+              <button class="menu-tool" type="button" data-tool="circle" data-label="Circle" aria-pressed="false" title="Circle by center and point (C)"><img src="assets/legacy-icons/circle.png" alt="" width="28" height="28"><span>Circle</span></button>
+              <button class="menu-tool" type="button" data-tool="circlefixed" data-label="Circle with fixed radius" aria-pressed="false" title="Circle with specified radius"><img src="assets/legacy-icons/circlefixed.png" alt="" width="28" height="28"><span>Circle with fixed radius</span></button>
+              <button class="menu-tool" type="button" data-tool="circle3" data-label="Circle through three points" aria-pressed="false" title="Circle through three points"><img src="assets/legacy-icons/circle3.png" alt="" width="28" height="28"><span>Circle through three points</span></button>
+              <button class="menu-tool" type="button" data-tool="arc" data-label="Clockwise arc" aria-pressed="false" title="Clockwise arc from center, start and end direction"><img src="assets/legacy-icons/arc.png" alt="" width="28" height="28"><span>Clockwise arc</span></button>
+              <button class="menu-tool" type="button" data-tool="triangle" data-label="Triangle" aria-pressed="false" title="Triangle through three points"><img src="assets/legacy-icons/triangle.png" alt="" width="28" height="28"><span>Triangle</span></button>
+              <button class="menu-tool" type="button" data-tool="polygon" data-label="Polygon" aria-pressed="false" title="Polygon: select vertices then click first point"><img src="assets/legacy-icons/polygon.png" alt="" width="28" height="28"><span>Polygon</span></button>
+              <button class="menu-tool" type="button" data-tool="regular" data-label="Regular polygon" aria-pressed="false" title="Regular polygon from two vertices"><img src="assets/legacy-icons/regular.png" alt="" width="28" height="28"><span>Regular polygon</span></button>
+            </div>
+          </section>
+          <section class="tool-menu-group">
+            <h2>Derived constructions</h2>
+            <div class="tool-menu-items">
+              <button class="menu-tool" type="button" data-tool="parallel" data-label="Parallel" aria-pressed="false" title="Parallel line through a point"><img src="assets/legacy-icons/parallel.png" alt="" width="28" height="28"><span>Parallel</span></button>
+              <button class="menu-tool" type="button" data-tool="perpendicular" data-label="Perpendicular" aria-pressed="false" title="Perpendicular line through a point"><img src="assets/legacy-icons/perpendicular.png" alt="" width="28" height="28"><span>Perpendicular</span></button>
+              <button class="menu-tool" type="button" data-tool="foot" data-label="Perpendicular segment" aria-pressed="false" title="Perpendicular segment to a line"><img src="assets/legacy-icons/foot.png" alt="" width="28" height="28"><span>Perpendicular segment</span></button>
+              <button class="menu-tool" type="button" data-tool="bisector" data-label="Perpendicular bisector" aria-pressed="false" title="Perpendicular bisector of two points"><img src="assets/legacy-icons/bisector.png" alt="" width="28" height="28"><span>Perpendicular bisector</span></button>
+              <button class="menu-tool" type="button" data-tool="anglebisector" data-label="Angle bisector" aria-pressed="false" title="Angle bisector through three points"><img src="assets/legacy-icons/anglebisector.png" alt="" width="28" height="28"><span>Angle bisector</span></button>
+              <button class="menu-tool" type="button" data-tool="tangent" data-label="Tangent" aria-pressed="false" title="Tangent to a circle at a point"><img src="assets/legacy-icons/tangent.png" alt="" width="28" height="28"><span>Tangent</span></button>
+              <button class="menu-tool" type="button" data-tool="normal" data-label="Normal" aria-pressed="false" title="Normal to a circle at a point"><img src="assets/legacy-icons/normal.png" alt="" width="28" height="28"><span>Normal</span></button>
+              <button class="menu-tool" type="button" data-tool="radical" data-label="Radical axis" aria-pressed="false" title="Radical axis of two circles"><img src="assets/legacy-icons/radical.png" alt="" width="28" height="28"><span>Radical axis</span></button>
+              <button class="menu-tool" type="button" data-tool="chord" data-label="Chord" aria-pressed="false" title="Chord cut by a line and circle"><img src="assets/legacy-icons/chord.png" alt="" width="28" height="28"><span>Chord</span></button>
+              <button class="menu-tool" type="button" data-tool="polar" data-label="Polar" aria-pressed="false" title="Polar line of a point with respect to a circle or ellipse"><img src="assets/legacy-icons/polar.png" alt="" width="28" height="28"><span>Polar</span></button>
+              <button class="menu-tool" type="button" data-tool="pole" data-label="Pole" aria-pressed="false" title="Pole of a line with respect to a circle or ellipse"><img src="assets/legacy-icons/pole.png" alt="" width="28" height="28"><span>Pole</span></button>
+            </div>
+          </section>
+          <section class="tool-menu-group">
+            <h2>Transformations</h2>
+            <div class="tool-menu-items">
+              <button class="menu-tool" type="button" data-tool="translate" data-label="Translation" aria-pressed="false" title="Translate an object by two points"><img src="assets/legacy-icons/translate.png" alt="" width="28" height="28"><span>Translation</span></button>
+              <button class="menu-tool" type="button" data-tool="rotate" data-label="Rotation" aria-pressed="false" title="Rotate an object around a center"><img src="assets/legacy-icons/rotate.png" alt="" width="28" height="28"><span>Rotation</span></button>
+              <button class="menu-tool" type="button" data-tool="dilate" data-label="Dilation" aria-pressed="false" title="Dilate an object from a center"><img src="assets/legacy-icons/dilate.png" alt="" width="28" height="28"><span>Dilation</span></button>
+              <button class="menu-tool" type="button" data-tool="reflect" data-label="Reflection in a line" aria-pressed="false" title="Reflect an object in a line"><img src="assets/legacy-icons/reflect.png" alt="" width="28" height="28"><span>Reflection in a line</span></button>
+              <button class="menu-tool" type="button" data-tool="reflectpoint" data-label="Point reflection" aria-pressed="false" title="Reflect an object through a point"><img src="assets/legacy-icons/reflectpoint.png" alt="" width="28" height="28"><span>Point reflection</span></button>
+              <button class="menu-tool" type="button" data-tool="invert" data-label="Circle inversion" aria-pressed="false" title="Invert an object in a circle"><img src="assets/legacy-icons/invert.png" alt="" width="28" height="28"><span>Circle inversion</span></button>
+              <button class="menu-tool" type="button" data-tool="affine" data-label="Affine" aria-pressed="false" title="Apply an affine map"><img src="assets/legacy-icons/affine.png" alt="" width="28" height="28"><span>Affine</span></button>
+              <button class="menu-tool" type="button" data-tool="repeatmap" data-label="Repeat map" aria-pressed="false" title="Repeat the last transformation"><img src="assets/legacy-icons/repeatmap.png" alt="" width="28" height="28"><span>Repeat map</span></button>
+            </div>
+          </section>
+          <section class="tool-menu-group">
+            <h2>Measurements</h2>
+            <div class="tool-menu-items">
+              <button class="menu-tool" type="button" data-tool="distance" data-label="Distance" aria-pressed="false" title="Measure distance"><img src="assets/legacy-icons/distance.png" alt="" width="28" height="28"><span>Distance</span></button>
+              <button class="menu-tool" type="button" data-tool="length" data-label="Length" aria-pressed="false" title="Measure a segment, vector, circle, arc, or ellipse"><img src="assets/legacy-icons/length.png" alt="" width="28" height="28"><span>Length</span></button>
+              <button class="menu-tool" type="button" data-tool="angle" data-label="Measure angle" aria-pressed="false" title="Measure angle using three points"><img src="assets/legacy-icons/angle.png" alt="" width="28" height="28"><span>Measure angle</span></button>
+              <button class="menu-tool" type="button" data-tool="area" data-label="Measure area" aria-pressed="false" title="Measure the area of a polygon, circle, or ellipse"><img src="assets/legacy-icons/area.png" alt="" width="28" height="28"><span>Measure area</span></button>
+            </div>
+          </section>
+          <section class="tool-menu-group">
+            <h2>Annotations and values</h2>
+            <div class="tool-menu-items">
+              <button class="menu-tool" type="button" data-tool="text" data-label="Text" aria-pressed="false" title="Add a text annotation"><img src="assets/legacy-icons/text.png" alt="" width="28" height="28"><span>Text</span></button>
+              <button class="menu-tool" type="button" data-tool="comment" data-label="Comment" aria-pressed="false" title="Place a comment"><img src="assets/legacy-icons/comment.png" alt="" width="28" height="28"><span>Comment</span></button>
+              <button class="menu-tool" type="button" data-tool="image" data-label="Image" aria-pressed="false" title="Place an image"><img src="assets/legacy-icons/image.png" alt="" width="28" height="28"><span>Image</span></button>
+              <button class="menu-tool" type="button" data-tool="number" data-label="Number" aria-pressed="false" title="Place a numeric value"><img src="assets/legacy-icons/number.png" alt="" width="28" height="28"><span>Number</span></button>
+              <button class="menu-tool" type="button" data-tool="expression" data-label="Expression" aria-pressed="false" title="Place an expression"><img src="assets/legacy-icons/expression.png" alt="" width="28" height="28"><span>Expression</span></button>
+            </div>
+          </section>
+        </div>
+      </details>
     </nav>
     <div class="actions"><button id="undo" title="Undo">↶</button><button id="redo" title="Redo">↷</button><i></i><button id="editObject" title="Edit selected annotation or value">Edit</button><button id="pointOptions" title="Edit selected point">Point settings</button><button id="gridSnap" title="Toggle grid snapping">Snap: off</button><button id="new">New</button><button id="open">Open</button><button id="save" class="primary">Save</button><input id="imageFile" type="file" accept="image/*" hidden><input id="file" type="file" accept=".json,application/json" hidden></div>
   </header>

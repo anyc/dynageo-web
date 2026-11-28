@@ -4193,17 +4193,20 @@
   ];
   let favorites = [];
   function toolOptions() {
-    return [...$("#toolPicker").options];
+    return all(".menu-tool");
   }
   function toolLabel(value) {
-    return toolOptions().find((option) => option.value === value)
-      ?.textContent || value;
+    return toolOptions().find((option) => option.dataset.tool === value)
+      ?.dataset.label || value;
+  }
+  function toolIcon(value) {
+    return `assets/legacy-icons/${value}.png`;
   }
   function loadFavorites() {
     try {
       const stored = localStorage.getItem(favoriteStorageKey);
       const parsed = stored === null ? defaultFavorites : JSON.parse(stored);
-      const valid = new Set(toolOptions().map((option) => option.value));
+      const valid = new Set(toolOptions().map((option) => option.dataset.tool));
       favorites = Array.isArray(parsed)
         ? [
           ...new Set(parsed.filter((value) =>
@@ -4233,7 +4236,14 @@
       const choose = document.createElement("button");
       choose.type = "button";
       choose.className = "favorite-choice";
-      choose.textContent = label;
+      const icon = document.createElement("img");
+      icon.src = toolIcon(value);
+      icon.alt = "";
+      icon.width = 28;
+      icon.height = 28;
+      const text = document.createElement("span");
+      text.textContent = label;
+      choose.append(icon, text);
       choose.setAttribute("aria-pressed", String(tool === value));
       choose.onclick = () => {
         setTool(value);
@@ -4277,7 +4287,12 @@
   function setTool(next) {
     previewCache = null;
     tool = next;
-    $("#toolPicker").value = tool;
+    $("#toolMenu").open = false;
+    $("#activeToolIcon").src = toolIcon(tool);
+    $("#activeToolLabel").textContent = toolLabel(tool);
+    for (const option of toolOptions()) {
+      option.setAttribute("aria-pressed", String(option.dataset.tool === tool));
+    }
     pending = [];
     intersectionsPreview = [];
     hover = null;
@@ -4347,7 +4362,16 @@
     setStatus("Tool: " + tool);
     renderFavorites();
   }
-  $("#toolPicker").onchange = (e) => setTool(e.target.value);
+  for (const option of toolOptions()) {
+    option.onclick = () => {
+      setTool(option.dataset.tool);
+      $("#toolMenuSummary").focus();
+    };
+  }
+  document.addEventListener("click", (event) => {
+    const menu = $("#toolMenu");
+    if (menu.open && !menu.contains(event.target)) menu.open = false;
+  });
   $("#favoriteToggle").onclick = () => changeFavorite(tool, "toggle");
   function restore(from, to) {
     if (!from.length) return;
@@ -4842,6 +4866,10 @@
       (e.shiftKey ? $("#redo") : $("#undo")).click();
     }
     if (e.key === "Escape") {
+      if ($("#toolMenu").open) {
+        $("#toolMenu").open = false;
+        $("#toolMenuSummary").focus();
+      }
       pending = [];
       intersectionsPreview = [];
       draw();

@@ -8,26 +8,27 @@ function multiply(m,n){return [m[0]*n[0]+m[2]*n[1],m[1]*n[0]+m[3]*n[1],m[0]*n[2]
 const canvasMethods={measureText(text){return {width:String(text).length*7}},setTransform(...m){transform=m},save(){stack.push(transform.slice())},restore(){transform=stack.pop()},translate(x,y){transform=multiply(transform,[1,0,0,1,x,y])},scale(x,y){transform=multiply(transform,[x,0,0,y,0,0])},transform(...m){transform=multiply(transform,m)},clearRect(){arcs=[]},arc(x,y){arcs.push({x:transform[0]*x+transform[2]*y+transform[4],y:transform[1]*x+transform[3]*y+transform[5]})}};
 const context = new Proxy(canvasMethods, { get: (target, key) => target[key] || (() => {}) });
 function makeElement() {return {
-    textContent: '', innerHTML: '', style: {}, dataset: {}, classList: {toggle(){}},children:[],attributes:{},
+    textContent: '', innerHTML: '', style: {}, dataset: {}, classList: {toggle(){}},children:[],attributes:{},get firstElementChild(){return this.children[0]},
     clientWidth: 800, clientHeight: 600, getContext: () => context,
     getBoundingClientRect: () => ({width:800,height:600,left:0,top:0}),
-    setPointerCapture(){}, focus(){this.focused=true}, setAttribute(k,v){this.attributes[k]=v}, append(...nodes){this.children.push(...nodes)},replaceChildren(...nodes){this.children=nodes},click(){ this.onclick?.(); }
+    setPointerCapture(){}, contains(){return false}, focus(){this.focused=true}, setAttribute(k,v){this.attributes[k]=v}, append(...nodes){this.children.push(...nodes)},replaceChildren(...nodes){this.children=nodes},click(){ this.onclick?.(); }
   }}
 function element(selector) {
   if (!elements.has(selector)) elements.set(selector,makeElement());
   return elements.get(selector);
 }
 const markup=fs.readFileSync('index.html','utf8');
-const options=[...markup.matchAll(/<option value="([^"]+)"[^>]*>([^<]+)<\/option>/g)].map(m=>({value:m[1],textContent:m[2]}));
-const toolNames=options.map(o=>o.value);element('#toolPicker').options=options;
+const options=[...markup.matchAll(/<button class="menu-tool" type="button" data-tool="([^"]+)" data-label="([^"]+)"/g)].map(m=>({value:m[1],textContent:m[2]}));
+const toolNames=options.map(o=>o.value);
 assert.equal(new Set(toolNames).size,toolNames.length);
-assert.ok((markup.match(/<optgroup /g)||[]).length>=5);
-const tools = toolNames.map(name => {const el=element(`tool:${name}`);el.dataset.tool=name;return el});
+assert.ok((markup.match(/class="tool-menu-group"/g)||[]).length>=5);
+const tools = options.map(option => {const el=element(`tool:${option.value}`);el.dataset.tool=option.value;el.dataset.label=option.textContent;return el});
+for(const name of toolNames){const png=fs.readFileSync(`assets/legacy-icons/${name}.png`);assert.equal(png.subarray(1,4).toString(),'PNG');assert.equal(png.readUInt32BE(16),32);assert.equal(png.readUInt32BE(20),32)}
 require('../expressions.js');
 require('../geometry.js');
 require('../rational.js');
-const listeners={};
-const sandbox = {DynaExpressions:globalThis.DynaExpressions,DynaGeometry:globalThis.DynaGeometry,DynaRational:globalThis.DynaRational,document:{querySelector:element,querySelectorAll:s=>s==='.tool'?tools:[],createElement:makeElement},
+const listeners={},docListeners={};
+const sandbox = {DynaExpressions:globalThis.DynaExpressions,DynaGeometry:globalThis.DynaGeometry,DynaRational:globalThis.DynaRational,document:{querySelector:element,querySelectorAll:s=>s==='.menu-tool'?tools:[],createElement:makeElement,addEventListener(type,callback){docListeners[type]=callback}},
   addEventListener(type,callback){listeners[type]=callback}, devicePixelRatio:1, prompt:()=>null, confirm:()=>true, localStorage:{values:new Map(),getItem(k){return this.values.has(k)?this.values.get(k):null},setItem(k,v){this.values.set(k,v)}}, console, Math, Date, Blob, URL, Image:class{constructor(){this.complete=true;this.naturalWidth=10}}, FileReader:class{readAsDataURL(){this.result='data:image/png;base64,AA==';this.onload()}}};
 let source=fs.readFileSync('app.js','utf8');
 sandbox.updateCount=0;
@@ -36,8 +37,9 @@ source=source.replace(/\}\)\(\);\s*$/, `globalThis.api={setTool,reloadFavorites(
 })();`);
 vm.runInNewContext(source,sandbox);
 const api=sandbox.api;
-assert.ok(options.every(option=>/^\S+\s+\S/.test(option.textContent)));assert.ok(element('#favoriteTools').children.some(item=>item.children[0].textContent==='⌫ Delete'));
-element('#toolPicker').onchange({target:{value:'midpoint'}});assert.equal(element('#toolPicker').value,'midpoint');assert.match(element('#hint').textContent,/midpoint/);listeners.keydown({target:{matches:()=>false},key:'l',ctrlKey:false,metaKey:false,altKey:false});assert.equal(element('#toolPicker').value,'line');api.setTool('midpoint');element('#favoriteToggle').click();assert.ok(element('#favoriteTools').children.some(item=>item.children[0].textContent.endsWith('Midpoint')));assert.ok(JSON.parse(sandbox.localStorage.getItem('dynageoweb.favoriteTools.v1')).includes('midpoint'));api.reloadFavorites();let midpointFavorite=element('#favoriteTools').children.find(item=>item.children[0].textContent.endsWith('Midpoint'));assert.ok(midpointFavorite);midpointFavorite.children[0].click();assert.equal(element('#toolPicker').value,'midpoint');midpointFavorite.children[1].click();assert.ok(!JSON.parse(sandbox.localStorage.getItem('dynageoweb.favoriteTools.v1')).includes('midpoint'));sandbox.localStorage.setItem('dynageoweb.favoriteTools.v1','[]');api.reloadFavorites();assert.equal(element('#favoriteTools').children.length,0);const originalSetItem=sandbox.localStorage.setItem;sandbox.localStorage.setItem=()=>{throw Error('storage blocked')};api.setTool('point');element('#favoriteToggle').click();assert.match(element('#status').textContent,/storage is unavailable/);sandbox.localStorage.setItem=originalSetItem;api.setTool('delete');element('#favoriteToggle').click();assert.ok(element('#favoriteTools').children.some(item=>item.children[0].textContent.endsWith('Delete')));
+const favoriteLabel=item=>item.children[0].children[1].textContent;
+assert.ok(element('#favoriteTools').children.some(item=>favoriteLabel(item)==='Delete'&&item.children[0].children[0].src.endsWith('/delete.png')));
+tools.find(t=>t.dataset.tool==='midpoint').click();assert.equal(element('#activeToolLabel').textContent,'Midpoint');assert.ok(element('#activeToolIcon').src.endsWith('/midpoint.png'));assert.equal(element('#toolMenuSummary').focused,true);element('#toolMenu').open=true;docListeners.click({target:{}});assert.equal(element('#toolMenu').open,false);element('#toolMenu').open=true;listeners.keydown({target:{matches:()=>false},key:'Escape',ctrlKey:false,metaKey:false,altKey:false});assert.equal(element('#toolMenu').open,false);assert.equal(element('#toolMenuSummary').focused,true);assert.match(element('#hint').textContent,/midpoint/);listeners.keydown({target:{matches:()=>false},key:'l',ctrlKey:false,metaKey:false,altKey:false});assert.equal(element('#activeToolLabel').textContent,'Line');api.setTool('midpoint');element('#favoriteToggle').click();assert.ok(element('#favoriteTools').children.some(item=>favoriteLabel(item)==='Midpoint'));assert.ok(JSON.parse(sandbox.localStorage.getItem('dynageoweb.favoriteTools.v1')).includes('midpoint'));api.reloadFavorites();let midpointFavorite=element('#favoriteTools').children.find(item=>favoriteLabel(item)==='Midpoint');assert.ok(midpointFavorite);midpointFavorite.children[0].click();assert.equal(element('#activeToolLabel').textContent,'Midpoint');midpointFavorite.children[1].click();assert.ok(!JSON.parse(sandbox.localStorage.getItem('dynageoweb.favoriteTools.v1')).includes('midpoint'));sandbox.localStorage.setItem('dynageoweb.favoriteTools.v1','[]');api.reloadFavorites();assert.equal(element('#favoriteTools').children.length,0);const originalSetItem=sandbox.localStorage.setItem;sandbox.localStorage.setItem=()=>{throw Error('storage blocked')};api.setTool('point');element('#favoriteToggle').click();assert.match(element('#status').textContent,/storage is unavailable/);sandbox.localStorage.setItem=originalSetItem;api.setTool('delete');element('#favoriteToggle').click();assert.ok(element('#favoriteTools').children.some(item=>favoriteLabel(item)==='Delete'));
 function tool(name, ...points){api.setTool(name);for(const p of points) api.construct(p)}
 const p=(x,y)=>({x,y});
 const updateBaseline=sandbox.updateCount;api.redraw();api.redraw();assert.equal(sandbox.updateCount,updateBaseline);
