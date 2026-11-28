@@ -25,13 +25,14 @@ const sandbox = {DynaExpressions:globalThis.DynaExpressions,DynaGeometry:globalT
   addEventListener(){}, devicePixelRatio:1, prompt:()=>null, console, Math, Date, Blob, URL};
 let source=fs.readFileSync('app.js','utf8');
 source=source.replace('buttons();resize();\n})();', `buttons();resize();
-  globalThis.api={setTool,construct,draw,setSelected(id){selected=id},expressionValues,hoverTarget,get objects(){return objects},set objects(v){objects=v},intersections,nearest};
+  globalThis.api={setTool,construct,draw,setSelected(id){selected=id},expressionValues,hoverTarget,visibleLine,get objects(){return objects},set objects(v){objects=v},intersections,nearest};
 })();`);
 vm.runInNewContext(source,sandbox);
 const api=sandbox.api;
 element('#toolPicker').onchange({target:{value:'midpoint'}});assert.equal(element('#toolPicker').value,'midpoint');assert.match(element('#hint').textContent,/midpoint/);
 function tool(name, ...points){api.setTool(name);for(const p of points) api.construct(p)}
 const p=(x,y)=>({x,y});
+const clipped=api.visibleLine(p(0,0),p(.001,0));assert.ok(Math.abs(clipped[0].x+400)<1e-8);assert.ok(Math.abs(clipped[1].x-400)<1e-8);const clippedRay=api.visibleLine(p(0,0),p(.001,0),true);assert.equal(clippedRay[0].x,0);assert.equal(clippedRay[1].x,400);
 tool('point',p(0,0),p(100,0),p(0,100));
 tool('circle3',p(0,0),p(100,0),p(0,100));
 let circle=api.objects.find(o=>o.type==='circle');

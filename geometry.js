@@ -35,7 +35,7 @@
     const angles=realRoots(poly).map(t=>2*Math.atan(t));
     if(Math.abs(A-D+F)<1e-9*Math.max(1,A,B,Math.abs(F)))angles.push(Math.PI);
     const points=angles.map(t=>({x:c.x+u.x*Math.cos(t)+v.x*Math.sin(t),y:c.y+u.y*Math.cos(t)+v.y*Math.sin(t)}));
-    return points.filter((p,i)=>points.findIndex(q=>Math.hypot(q.x-p.x,q.y-p.y)<1e-7*Math.max(1,Math.hypot(u.x,u.y),Math.hypot(v.x,v.y)))===i);
+    return points.filter((p,i)=>{const q=inverse({x:p.x-d.x,y:p.y-d.y});return Math.abs(q.x*q.x+q.y*q.y-1)<1e-6&&points.findIndex(candidate=>Math.hypot(candidate.x-p.x,candidate.y-p.y)<1e-7*Math.max(1,Math.hypot(u.x,u.y),Math.hypot(v.x,v.y)))===i});
   }
   function intersectConicLine(conic,p,q){
     const {center:c,u,v}=conic,det=u.x*v.y-u.y*v.x;if(Math.abs(det)<1e-12)return [];
