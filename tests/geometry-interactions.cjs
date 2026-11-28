@@ -118,6 +118,10 @@ tool('pole',p(25,30),p(0,100));const pole=api.objects.filter(o=>o.type==='point'
 api.objects=[];tool('point',p(0,0),p(100,0),p(-150,50),p(150,50));tool('circle',p(0,0),p(100,0));tool('line',p(-150,50),p(150,50));tool('chord',p(0,100),p(0,50));
 const chord=api.objects.find(o=>o.label==='Chord');assert.ok(chord);let chordEnd=api.objects.find(o=>o.id===chord.a);assert.ok(Math.abs(Math.abs(chordEnd.x)-Math.sqrt(7500))<1e-7);
 api.objects[2].y=60;api.objects[3].y=60;api.draw();assert.ok(Math.abs(Math.abs(chordEnd.x)-80)<1e-7);
+// Areas and measured segment lengths update with their defining points.
+api.objects=[];tool('point',p(0,0),p(100,0));tool('circle',p(0,0),p(100,0));tool('area',p(0,100));assert.ok(Math.abs(api.expressionValues().Area1-Math.PI*10000)<1e-7);
+api.objects[1].x=50;api.draw();assert.ok(Math.abs(api.expressionValues().Area1-Math.PI*2500)<1e-7);
+tool('segment',p(0,0),p(50,0));tool('length',p(25,0));assert.equal(api.expressionValues().Distance1,50);
 // Opening a saved drawing restores dynamic relationships.
 (async()=>{
   api.objects=[];tool('point',p(0,0),p(100,0));tool('midpoint',p(0,0),p(100,0));
