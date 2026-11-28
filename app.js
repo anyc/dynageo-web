@@ -4184,6 +4184,7 @@
   const favoriteStorageKey = "dynageoweb.favoriteTools.v1";
   const defaultFavorites = [
     "select",
+    "delete",
     "point",
     "line",
     "segment",
