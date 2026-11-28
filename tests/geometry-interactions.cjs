@@ -75,6 +75,9 @@ const invertedSegment=api.objects.find(o=>o.inverseDomain);assert.ok(invertedSeg
 api.objects=[];tool('point',p(0,0),p(100,0));tool('circle',p(0,0),p(100,0));sandbox.prompt=()=> '2,0,0,1,0,0';tool('affine',p(0,100));tool('invert',p(200,0),p(70.71,70.71));
 const invertedEllipse=api.objects.find(o=>o.type==='inverseCurve');assert.ok(invertedEllipse);
 tool('point',p(-200,0),p(200,0));tool('line',p(-200,0),p(200,0));const axis=api.objects.find(o=>o.type==='line');const inverseCrossings=api.intersections(invertedEllipse,axis);assert.equal(inverseCrossings.length,2);for(const v of inverseCrossings)assert.ok(Math.abs(Math.abs(v.x)-50)<1e-6);tool('intersection',p(150,0),p(0,100));const inverseIntersection=api.objects.filter(o=>o.type==='point'&&!o.hidden).at(-1);assert.equal(inverseIntersection.dependency.type,'intersection');assert.ok(!inverseIntersection.invalid);assert.ok(Math.abs(Math.abs(inverseIntersection.x)-50)<1e-6);
+// Polygon inversion creates one bounded image curve per edge.
+api.objects=[];tool('point',p(0,0),p(100,0),p(200,0),p(300,0),p(200,100));tool('circle',p(0,0),p(100,0));tool('polygon',p(200,0),p(300,0),p(200,100),p(200,0));tool('invert',p(250,0),p(0,100));
+const inverseEdges=api.objects.filter(o=>o.inverseDomain);assert.equal(inverseEdges.length,3);assert.ok(inverseEdges.every(o=>!o.hidden));
 // A point and tangent remain attached to an affine ellipse.
 api.objects=[];tool('point',p(0,0),p(100,0));tool('circle',p(0,0),p(100,0));sandbox.prompt=()=> '2,0,0,1,0,0';tool('affine',p(0,100));
 tool('onshape',p(200,0));const ellipsePoint=api.objects.filter(o=>o.type==='point'&&!o.hidden).at(-1);assert.equal(ellipsePoint.x,200);
@@ -122,6 +125,8 @@ tool('pole',p(25,30),p(0,100));const pole=api.objects.filter(o=>o.type==='point'
 api.objects=[];tool('point',p(0,0),p(100,0),p(-150,50),p(150,50));tool('circle',p(0,0),p(100,0));tool('line',p(-150,50),p(150,50));tool('chord',p(0,100),p(0,50));
 const chord=api.objects.find(o=>o.label==='Chord');assert.ok(chord);let chordEnd=api.objects.find(o=>o.id===chord.a);assert.ok(Math.abs(Math.abs(chordEnd.x)-Math.sqrt(7500))<1e-7);
 api.objects[2].y=60;api.objects[3].y=60;api.draw();assert.ok(Math.abs(Math.abs(chordEnd.x)-80)<1e-7);
+// Points can be bound to polygon edges and follow their vertices.
+api.objects=[];tool('point',p(0,0),p(100,0),p(0,100));tool('polygon',p(0,0),p(100,0),p(0,100),p(0,0));tool('onshape',p(50,0));const edgePoint=api.objects.filter(o=>o.type==='point'&&!o.hidden).at(-1);assert.equal(edgePoint.x,50);api.objects[1].x=200;api.draw();assert.equal(edgePoint.x,100);
 // Areas and measured segment lengths update with their defining points.
 api.objects=[];tool('point',p(0,0),p(100,0));tool('circle',p(0,0),p(100,0));tool('area',p(0,100));assert.ok(Math.abs(api.expressionValues().Area1-Math.PI*10000)<1e-7);
 api.objects[1].x=50;api.draw();assert.ok(Math.abs(api.expressionValues().Area1-Math.PI*2500)<1e-7);
