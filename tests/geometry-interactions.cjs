@@ -5,19 +5,21 @@ const vm = require('node:vm');
 const elements = new Map();
 let transform=[1,0,0,1,0,0],stack=[],arcs=[];
 function multiply(m,n){return [m[0]*n[0]+m[2]*n[1],m[1]*n[0]+m[3]*n[1],m[0]*n[2]+m[2]*n[3],m[1]*n[2]+m[3]*n[3],m[0]*n[4]+m[2]*n[5]+m[4],m[1]*n[4]+m[3]*n[5]+m[5]]}
-const canvasMethods={setTransform(...m){transform=m},save(){stack.push(transform.slice())},restore(){transform=stack.pop()},translate(x,y){transform=multiply(transform,[1,0,0,1,x,y])},scale(x,y){transform=multiply(transform,[x,0,0,y,0,0])},transform(...m){transform=multiply(transform,m)},clearRect(){arcs=[]},arc(x,y){arcs.push({x:transform[0]*x+transform[2]*y+transform[4],y:transform[1]*x+transform[3]*y+transform[5]})}};
+const canvasMethods={measureText(text){return {width:String(text).length*7}},setTransform(...m){transform=m},save(){stack.push(transform.slice())},restore(){transform=stack.pop()},translate(x,y){transform=multiply(transform,[1,0,0,1,x,y])},scale(x,y){transform=multiply(transform,[x,0,0,y,0,0])},transform(...m){transform=multiply(transform,m)},clearRect(){arcs=[]},arc(x,y){arcs.push({x:transform[0]*x+transform[2]*y+transform[4],y:transform[1]*x+transform[3]*y+transform[5]})}};
 const context = new Proxy(canvasMethods, { get: (target, key) => target[key] || (() => {}) });
-function element(selector) {
-  if (!elements.has(selector)) elements.set(selector, {
-    textContent: '', innerHTML: '', style: {}, dataset: {}, classList: {toggle(){}},
+function makeElement() {return {
+    textContent: '', innerHTML: '', style: {}, dataset: {}, classList: {toggle(){}},children:[],attributes:{},
     clientWidth: 800, clientHeight: 600, getContext: () => context,
     getBoundingClientRect: () => ({width:800,height:600,left:0,top:0}),
-    setPointerCapture(){}, click(){ this.onclick?.(); }
-  });
+    setPointerCapture(){}, focus(){this.focused=true}, setAttribute(k,v){this.attributes[k]=v}, append(...nodes){this.children.push(...nodes)},replaceChildren(...nodes){this.children=nodes},click(){ this.onclick?.(); }
+  }}
+function element(selector) {
+  if (!elements.has(selector)) elements.set(selector,makeElement());
   return elements.get(selector);
 }
 const markup=fs.readFileSync('index.html','utf8');
-const toolNames = [...markup.matchAll(/<option value="([^"]+)"/g)].map(m=>m[1]);
+const options=[...markup.matchAll(/<option value="([^"]+)"[^>]*>([^<]+)<\/option>/g)].map(m=>({value:m[1],textContent:m[2]}));
+const toolNames=options.map(o=>o.value);element('#toolPicker').options=options;
 assert.equal(new Set(toolNames).size,toolNames.length);
 assert.ok((markup.match(/<optgroup /g)||[]).length>=5);
 const tools = toolNames.map(name => {const el=element(`tool:${name}`);el.dataset.tool=name;return el});
@@ -25,16 +27,16 @@ require('../expressions.js');
 require('../geometry.js');
 require('../rational.js');
 const listeners={};
-const sandbox = {DynaExpressions:globalThis.DynaExpressions,DynaGeometry:globalThis.DynaGeometry,DynaRational:globalThis.DynaRational,document:{querySelector:element,querySelectorAll:s=>s==='.tool'?tools:[]},
-  addEventListener(type,callback){listeners[type]=callback}, devicePixelRatio:1, prompt:()=>null, console, Math, Date, Blob, URL, Image:class{constructor(){this.complete=true;this.naturalWidth=10}}, FileReader:class{readAsDataURL(){this.result='data:image/png;base64,AA==';this.onload()}}};
+const sandbox = {DynaExpressions:globalThis.DynaExpressions,DynaGeometry:globalThis.DynaGeometry,DynaRational:globalThis.DynaRational,document:{querySelector:element,querySelectorAll:s=>s==='.tool'?tools:[],createElement:makeElement},
+  addEventListener(type,callback){listeners[type]=callback}, devicePixelRatio:1, prompt:()=>null, confirm:()=>true, localStorage:{values:new Map(),getItem(k){return this.values.has(k)?this.values.get(k):null},setItem(k,v){this.values.set(k,v)}}, console, Math, Date, Blob, URL, Image:class{constructor(){this.complete=true;this.naturalWidth=10}}, FileReader:class{readAsDataURL(){this.result='data:image/png;base64,AA==';this.onload()}}};
 let source=fs.readFileSync('app.js','utf8');
 sandbox.updateCount=0;
 source=source.replace('function updateDerivedPoints() {', 'function updateDerivedPoints() { globalThis.updateCount++;');
-source=source.replace(/\}\)\(\);\s*$/, `globalThis.api={setTool,construct,draw(){geometryDirty=true;curveLengthCache.clear();draw()},redraw:draw,setSelected(id){selected=id},expressionValues,hoverTarget,visibleLine,overlapStatus,previewIntersections,lengthOf,get objects(){return objects},set objects(v){objects=v;geometryDirty=true;curveLengthCache.clear()},intersections,nearest};
+source=source.replace(/\}\)\(\);\s*$/, `globalThis.api={setTool,reloadFavorites(){loadFavorites();renderFavorites()},construct,draw(){geometryDirty=true;curveLengthCache.clear();draw()},redraw:draw,setSelected(id){selected=id},expressionValues,hoverTarget,visibleLine,overlapStatus,previewIntersections,lengthOf,deleteObject,get objects(){return objects},set objects(v){objects=v;geometryDirty=true;curveLengthCache.clear()},intersections,nearest};
 })();`);
 vm.runInNewContext(source,sandbox);
 const api=sandbox.api;
-element('#toolPicker').onchange({target:{value:'midpoint'}});assert.equal(element('#toolPicker').value,'midpoint');assert.match(element('#hint').textContent,/midpoint/);listeners.keydown({target:{matches:()=>false},key:'l',ctrlKey:false,metaKey:false,altKey:false});assert.equal(element('#toolPicker').value,'line');
+element('#toolPicker').onchange({target:{value:'midpoint'}});assert.equal(element('#toolPicker').value,'midpoint');assert.match(element('#hint').textContent,/midpoint/);listeners.keydown({target:{matches:()=>false},key:'l',ctrlKey:false,metaKey:false,altKey:false});assert.equal(element('#toolPicker').value,'line');api.setTool('midpoint');element('#favoriteToggle').click();assert.ok(element('#favoriteTools').children.some(item=>item.children[0].textContent==='Midpoint'));assert.ok(JSON.parse(sandbox.localStorage.getItem('dynageoweb.favoriteTools.v1')).includes('midpoint'));api.reloadFavorites();let midpointFavorite=element('#favoriteTools').children.find(item=>item.children[0].textContent==='Midpoint');assert.ok(midpointFavorite);midpointFavorite.children[0].click();assert.equal(element('#toolPicker').value,'midpoint');midpointFavorite.children[1].click();assert.ok(!JSON.parse(sandbox.localStorage.getItem('dynageoweb.favoriteTools.v1')).includes('midpoint'));sandbox.localStorage.setItem('dynageoweb.favoriteTools.v1','[]');api.reloadFavorites();assert.equal(element('#favoriteTools').children.length,0);const originalSetItem=sandbox.localStorage.setItem;sandbox.localStorage.setItem=()=>{throw Error('storage blocked')};api.setTool('point');element('#favoriteToggle').click();assert.match(element('#status').textContent,/storage is unavailable/);sandbox.localStorage.setItem=originalSetItem;api.setTool('delete');element('#favoriteToggle').click();assert.ok(element('#favoriteTools').children.some(item=>item.children[0].textContent==='Delete'));
 function tool(name, ...points){api.setTool(name);for(const p of points) api.construct(p)}
 const p=(x,y)=>({x,y});
 const updateBaseline=sandbox.updateCount;api.redraw();api.redraw();assert.equal(sandbox.updateCount,updateBaseline);
@@ -166,7 +168,7 @@ tool('segment',p(0,0),p(50,0));api.setTool('length');assert.equal(api.hoverTarge
 // Every drag update recomputes dependent geometry, not just the first one.
 api.objects=[];tool('point',p(0,0),p(100,0));tool('midpoint',p(0,0),p(100,0));api.setTool('select');element('#board').onpointerdown({pointerId:1,clientX:500,clientY:300});element('#board').onpointermove({clientX:550,clientY:300});assert.equal(api.objects[2].x,75);element('#board').onpointermove({clientX:600,clientY:300});assert.equal(api.objects[2].x,100);element('#board').onpointerup();
 // Pointer input and grid snapping use the same world coordinates.
-api.objects=[];api.setTool('point');element('#gridSnap').click();element('#board').onpointerdown({pointerId:1,clientX:433,clientY:348});assert.equal(api.objects[0].x,40);assert.equal(api.objects[0].y,40);assert.ok(arcs.some(p=>p.x===440&&p.y===340));element('#gridSnap').click();api.objects=[];element('#zoomIn').click();element('#board').onpointerdown({pointerId:1,clientX:523,clientY:348});assert.ok(arcs.some(p=>Math.abs(p.x-523)<1e-8&&Math.abs(p.y-348)<1e-8));element('#fit').click();
+api.objects=[];api.setTool('point');element('#gridSnap').click();element('#board').onpointerdown({pointerId:1,clientX:433,clientY:348});assert.equal(element('#board').focused,true);assert.equal(api.objects[0].x,40);assert.equal(api.objects[0].y,40);assert.ok(arcs.some(p=>p.x===440&&p.y===340));element('#gridSnap').click();api.objects=[];element('#zoomIn').click();element('#board').onpointerdown({pointerId:1,clientX:523,clientY:348});assert.ok(arcs.some(p=>Math.abs(p.x-523)<1e-8&&Math.abs(p.y-348)<1e-8));element('#fit').click();
 // Coordinate entry and numeric annotations retain their values.
 api.objects=[];let replies=['12.5','-4'];sandbox.prompt=()=>replies.shift();tool('coordinates',p(0,0));assert.equal(api.objects[0].x,12.5);assert.equal(api.objects[0].y,4);assert.equal(api.expressionValues().A_x,12.5);assert.equal(api.expressionValues().A_y,-4);api.setSelected(api.objects[0].id);replies=['coordinates','12.5','5'];sandbox.prompt=()=>replies.shift();element('#pointOptions').click();assert.equal(api.objects[0].y,-5);assert.equal(api.expressionValues().A_y,5);
 replies=['n1','3'];sandbox.prompt=()=>replies.shift();tool('number',p(30,30));replies=['twice','n1*2'];tool('expression',p(40,40));assert.equal(api.expressionValues().twice,6);
@@ -186,6 +188,18 @@ api.objects=[];tool('point',p(0,0));api.setSelected(api.objects[0].id);sandbox.p
 sandbox.prompt=()=> 'Label';tool('text',p(20,20));assert.ok(api.objects.some(o=>o.type==='text'&&o.text==='Label'));tool('image',p(30,30));element('#imageFile').onchange({target:{files:[{}],value:'image.png'}});assert.ok(api.objects.some(o=>o.type==='image'&&o.data.startsWith('data:image/')));
 // The app connects deep numerical intersections to its dynamic model.
 api.objects=[{id:1,type:'point',label:'A',x:0,y:0},{id:2,type:'point',label:'B',x:2,y:0},{id:3,type:'point',label:'C',x:0,y:1},{id:4,type:'ellipse',label:'e',a:1,b:2,c:3}];let sourceId=4,known={x:2*Math.cos(.47),y:Math.sin(.47)};for(let i=0;i<7;i++){const c={id:200+i*4,type:'point',label:'C'+i,x:3*Math.cos(i*1.5+.3),y:3*Math.sin(i*1.5+.3)},edge={id:201+i*4,type:'point',label:'E'+i,x:c.x+1.5,y:c.y},circle={id:202+i*4,type:'circle',label:'c'+i,a:c.id,b:edge.id},curve={id:203+i*4,type:'inverseCurve',label:'i'+i,inverseDomain:{source:sourceId,circle:circle.id}};api.objects.push(c,edge,circle,curve);sourceId=curve.id;const dx=known.x-c.x,dy=known.y-c.y,d=dx*dx+dy*dy;known={x:c.x+2.25*dx/d,y:c.y+2.25*dy/d}}const pa={id:400,type:'point',label:'P',x:known.x-1,y:known.y-.37},pb={id:401,type:'point',label:'Q',x:known.x+1,y:known.y+.37},deepLine={id:402,type:'line',label:'g',a:pa.id,b:pb.id};api.objects.push(pa,pb,deepLine);const deepCurve=api.objects.find(o=>o.id===sourceId),deepCrossings=api.intersections(deepCurve,deepLine);const branch=deepCrossings.findIndex(p=>Math.hypot(p.x-known.x,p.y-known.y)<1e-4);assert.ok(branch>=0);const deepPoint={id:403,type:'point',label:'R',x:deepCrossings[branch].x,y:deepCrossings[branch].y,dependency:{type:'intersection',objects:[deepCurve.id,deepLine.id],branch,rawBranch:branch}};api.objects.push(deepPoint);pa.y+=1e-8;pb.y+=1e-8;api.draw();assert.ok(!deepPoint.invalid);assert.ok(Math.abs((deepPoint.y-pa.y)-.37*(deepPoint.x-pa.x))<1e-5);
+// Deleting a point asks before deleting dependent geometry and expressions.
+api.objects=[];tool('point',p(0,0),p(100,0));tool('line',p(0,0),p(100,0));tool('midpoint',p(0,0),p(100,0));tool('distance',p(0,0),p(100,0));replies=['f','Distance1+A_x'];sandbox.prompt=()=>replies.shift();tool('expression',p(200,200));let confirmation='';sandbox.confirm=message=>{confirmation=message;return false};tool('delete',p(0,0));assert.equal(api.objects.length,6);assert.match(confirmation,/4 dependent objects/);sandbox.confirm=()=>true;tool('delete',p(0,0));assert.equal(api.objects.length,1);assert.equal(api.objects[0].label,'B');element('#undo').click();assert.equal(api.objects.length,6);element('#redo').click();assert.equal(api.objects.length,1);api.setSelected(api.objects[0].id);let prevented=false;listeners.keydown({target:{matches:()=>false},key:'Delete',preventDefault(){prevented=true}});assert.ok(prevented);assert.equal(api.objects.length,0);element('#undo').click();assert.equal(api.objects.length,1);
+// Measurement labels are selectable and deletable directly on the canvas.
+api.objects=[];tool('point',p(0,0),p(100,0));tool('distance',p(0,0),p(100,0));api.setTool('delete');assert.equal(api.hoverTarget(p(75,-10)).type,'distance');api.construct(p(75,-10));assert.equal(api.objects.filter(o=>o.type==='distance').length,0);assert.equal(api.objects.filter(o=>o.type==='point').length,2);
+// Scientific notation is not mistaken for a variable reference when deleting.
+api.objects=[{id:900,type:'number',label:'e10',name:'e10',value:7,x:0,y:0},{id:901,type:'expression',label:'f',name:'f',expression:'1e10',x:20,y:20}];api.deleteObject(api.objects[0]);assert.equal(api.objects.length,1);assert.equal(api.objects[0].label,'f');
+// Removing a transformed figure discards its unused hidden helper points.
+api.objects=[];tool('point',p(0,0),p(100,0),p(0,50),p(100,50));tool('segment',p(0,0),p(100,0));tool('line',p(0,50),p(100,50));tool('reflect',p(50,0),p(50,50));const mappedForDeletion=api.objects.find(o=>o.type==='segment'&&o.label.endsWith('′'));assert.ok(mappedForDeletion);api.deleteObject(mappedForDeletion);assert.equal(api.objects.filter(o=>o.hidden).length,0);assert.ok(api.objects.some(o=>o.type==='segment'));
+// Older transformed figures without explicit ownership still follow source deletion.
+api.objects=[];tool('point',p(0,0),p(100,0),p(0,50),p(100,50));tool('segment',p(0,0),p(100,0));tool('line',p(0,50),p(100,50));tool('reflect',p(50,0),p(50,50));const oldMapped=api.objects.find(o=>o.type==='segment'&&o.label.endsWith('′'));delete oldMapped.sourceObject;const originalSegment=api.objects.find(o=>o.type==='segment'&&!o.label.endsWith('′'));api.deleteObject(originalSegment);assert.ok(!api.objects.some(o=>o.type==='segment'));
+// Inverted polygons saved before ownership metadata do not leave orphan images.
+api.objects=[];tool('point',p(0,0),p(0,100),p(200,0),p(300,0),p(200,100));tool('circle',p(0,0),p(0,100));tool('polygon',p(200,0),p(300,0),p(200,100),p(200,0));tool('invert',p(250,0),p(0,100));for(const o of api.objects)if(o.hidden&&o.owner!=null)delete o.owner;const oldPolygon=api.objects.find(o=>o.type==='polygon');api.deleteObject(oldPolygon);assert.ok(!api.objects.some(o=>o.inverseDomain));assert.ok(api.objects.some(o=>o.type==='circle'));
 // Opening a saved drawing restores dynamic relationships.
 (async()=>{
   api.objects=[];await element('#file').onchange({target:{files:[{text:async()=>radicalSnapshot}],value:'radical.json'}});assert.ok(api.objects.some(o=>o.label==='Radical axis'));

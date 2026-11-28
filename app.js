@@ -439,6 +439,30 @@
       ctx.fill();
     }
     for (const o of objects) if (o.type === "point" && !o.hidden) drawPoint(o);
+    const highlightedAnnotation = objects.find((o) => o.id === hover);
+    if (
+      highlightedAnnotation &&
+      [
+        "text",
+        "comment",
+        "number",
+        "expression",
+        "image",
+        "distance",
+        "length",
+        "angle",
+        "area",
+      ].includes(
+        highlightedAnnotation.type,
+      )
+    ) {
+      const bounds = annotationBounds(highlightedAnnotation);
+      if (bounds) {
+        ctx.strokeStyle = "#d18b55";
+        ctx.lineWidth = 1.5 / zoom;
+        ctx.strokeRect(bounds.x, bounds.y, bounds.width, bounds.height);
+      }
+    }
     if (tool === "point" && hoverPoint) {
       ctx.beginPath();
       ctx.arc(
@@ -744,22 +768,85 @@
     }
     return best;
   }
+  function annotationBounds(o) {
+    if (o.type === "image") {
+      return { x: o.x, y: o.y, width: o.width, height: o.height };
+    }
+    let text = o.text, x = o.x, y = o.y;
+    if (o.type === "number") text = o.name + " = " + o.value;
+    if (o.type === "expression") {
+      try {
+        text = o.name + " = " +
+          DynaExpressions.evaluate(o.expression, expressionValues()).toFixed(3);
+      } catch {
+        text = o.name + " = undefined";
+      }
+    }
+    if (o.type === "distance") {
+      const a = objects.find((p) => p.id === o.a),
+        b = objects.find((p) => p.id === o.b);
+      if (!a || !b || a.invalid || b.invalid) return null;
+      x = (a.x + b.x) / 2;
+      y = (a.y + b.y) / 2;
+      text = Math.hypot(b.x - a.x, b.y - a.y).toFixed(2);
+    } else if (o.type === "length") {
+      const length = lengthOf(objects.find((p) => p.id === o.shape));
+      if (!length) return null;
+      ({ x, y } = length);
+      text = (length.approximate ? "≈" : "") + length.value.toFixed(2);
+    } else if (o.type === "area") {
+      const area = areaOf(objects.find((p) => p.id === o.polygon));
+      if (!area) return null;
+      ({ x, y } = area);
+      text = area.value.toFixed(2);
+    } else if (o.type === "angle") {
+      const [a, b, c] = [o.a, o.b, o.c].map((id) =>
+        objects.find((p) => p.id === id)
+      );
+      if (!a || !b || !c || a.invalid || b.invalid || c.invalid) return null;
+      x = b.x;
+      y = b.y;
+      let angle = Math.abs(
+        Math.atan2(a.y - b.y, a.x - b.x) - Math.atan2(c.y - b.y, c.x - b.x),
+      ) % (2 * Math.PI);
+      if (angle > Math.PI) angle = 2 * Math.PI - angle;
+      text = (angle * 180 / Math.PI).toFixed(1) + "°";
+    }
+    const lines = String(text).split("\n");
+    ctx.save();
+    ctx.font = "12px DM Sans, sans-serif";
+    const width = Math.max(
+      ...lines.map((line) => ctx.measureText(line).width),
+      0,
+    );
+    ctx.restore();
+    return {
+      x,
+      y: y - 20 / zoom,
+      width: (width + 16) / zoom,
+      height: (lines.length * 15 + 6) / zoom,
+    };
+  }
   function pickAnnotation(p) {
     for (const o of [...objects].reverse()) {
       if (
-        ["text", "comment", "number", "expression", "image"].includes(o.type)
+        [
+          "text",
+          "comment",
+          "number",
+          "expression",
+          "image",
+          "distance",
+          "length",
+          "angle",
+          "area",
+        ].includes(o.type)
       ) {
-        const width = o.type === "image"
-            ? o.width
-            : Math.max(45, String(o.text || o.name || "").length * 8 + 80) /
-              zoom,
-          height = o.type === "image"
-            ? o.height
-            : (18 + 15 * ((o.text || "").split("\n").length - 1)) / zoom;
+        const bounds = annotationBounds(o);
+        if (!bounds) continue;
         if (
-          p.x >= o.x && p.x <= o.x + width &&
-          p.y >= o.y - (o.type === "image" ? 0 : 20 / zoom) &&
-          p.y <= o.y + height
+          p.x >= bounds.x && p.x <= bounds.x + bounds.width &&
+          p.y >= bounds.y && p.y <= bounds.y + bounds.height
         ) return o;
       }
     }
@@ -1718,6 +1805,7 @@
           type: "segment",
           hidden: true,
           label: source.label + " edge " + (i + 1),
+          owner: source.id,
           a: source.points[i],
           b: source.points[(i + 1) % source.points.length],
         };
@@ -1849,6 +1937,7 @@
         ? "ellipsearc"
         : source.type,
       label: source.label + "′",
+      sourceObject: source.id,
     };
     if (source.type === "polygon") copy.points = mapped.map((p) => p.id);
     else [copy.a, copy.b, copy.c, copy.d] = mapped.map((p) => p.id);
@@ -1861,7 +1950,18 @@
   }
   function parentIds(object) {
     const dep = object.dependency || {}, ids = [];
-    for (const key of ["a", "b", "c", "d", "polygon", "shape"]) {
+    for (
+      const key of [
+        "a",
+        "b",
+        "c",
+        "d",
+        "polygon",
+        "shape",
+        "owner",
+        "sourceObject",
+      ]
+    ) {
       if (object[key] != null) ids.push(object[key]);
     }
     if (object.inverseDomain) {
@@ -1895,6 +1995,139 @@
       if (Array.isArray(dep[key])) ids.push(...dep[key]);
     }
     return ids;
+  }
+  function expressionVariableNames(object) {
+    if (object.type === "point" && !object.hidden) {
+      return [object.label + "_x", object.label + "_y"];
+    }
+    if (["number", "expression"].includes(object.type)) return [object.name];
+    if (["distance", "length", "angle", "area"].includes(object.type)) {
+      return [object.name || object.label.replace(/\s/g, "")];
+    }
+    return [];
+  }
+  function deletionParents(object) {
+    const ids = parentIds(object);
+    // Older saved drawings predate explicit ownership for inverted polygons.
+    if (object.hidden && object.type === "segment" && object.owner == null) {
+      for (const polygon of objects.filter((o) => o.type === "polygon")) {
+        const i = polygon.points.findIndex((id, index) =>
+          id === object.a &&
+          polygon.points[(index + 1) % polygon.points.length] === object.b &&
+          object.label === polygon.label + " edge " + (index + 1)
+        );
+        if (i >= 0) ids.push(polygon.id);
+      }
+    }
+    // Older transformed figures contain the source point references and label,
+    // but did not store the source figure itself.
+    if (
+      !object.sourceObject && object.type !== "point" &&
+      object.label.endsWith("′")
+    ) {
+      const sourceLabel = object.label.slice(0, -1);
+      const mappedIds = object.type === "polygon"
+        ? object.points
+        : [object.a, object.b];
+      if (mappedIds?.length >= 2) {
+        const mapped = mappedIds.map((id) => objects.find((o) => o.id === id));
+        for (const candidate of objects) {
+          if (candidate.label !== sourceLabel) continue;
+          const originalIds = candidate.type === "polygon"
+            ? candidate.points
+            : [candidate.a, candidate.b];
+          if (
+            originalIds?.length >= 2 && mapped.length >= originalIds.length &&
+            originalIds.every((id, i) =>
+              mapped[i]?.dependency?.type === "transform" &&
+              mapped[i].dependency.source === id
+            )
+          ) ids.push(candidate.id);
+        }
+      }
+    }
+    if (object.type === "expression") {
+      const previous = objects.slice(0, objects.indexOf(object));
+      const tokens = object.expression.match(
+        /(?:\d+(?:\.\d*)?|\.\d+)(?:e[+-]?\d+)?|[a-zA-Z_][a-zA-Z_0-9]*|\*\*|[^\s]/gi,
+      ) || [];
+      for (let i = 0; i < tokens.length; i++) {
+        if (!/^[A-Za-z_]/.test(tokens[i]) || tokens[i + 1] === "(") continue;
+        const name = tokens[i].toLowerCase();
+        const source = [...previous].reverse().find((item) =>
+          expressionVariableNames(item).some((value) =>
+            value.toLowerCase() === name
+          )
+        );
+        if (source) ids.push(source.id);
+      }
+    }
+    return ids;
+  }
+  function deleteObject(target) {
+    if (!target) {
+      setStatus("Select an object to delete");
+      return;
+    }
+    const removed = new Set([target.id]);
+    let changed = true;
+    while (changed) {
+      changed = false;
+      for (const object of objects) {
+        if (
+          !removed.has(object.id) &&
+          deletionParents(object).some((id) => removed.has(id))
+        ) {
+          removed.add(object.id);
+          changed = true;
+        }
+      }
+    }
+    const dependentCount =
+      objects.filter((o) =>
+        o.id !== target.id && removed.has(o.id) && !o.hidden
+      ).length;
+    if (
+      dependentCount && !confirm(
+        `Delete ${target.label} and ${dependentCount} dependent object${
+          dependentCount === 1 ? "" : "s"
+        }?`,
+      )
+    ) return;
+    saveHistory();
+    objects = objects.filter((o) => !removed.has(o.id));
+    // Remove internal construction helpers once nothing refers to them.
+    do {
+      changed = false;
+      const referenced = new Set(objects.flatMap(parentIds));
+      const unused = objects.filter((o) => o.hidden && !referenced.has(o.id));
+      if (unused.length) {
+        const unusedIds = new Set(unused.map((o) => o.id));
+        for (const id of unusedIds) removed.add(id);
+        objects = objects.filter((o) => !unusedIds.has(o.id));
+        changed = true;
+      }
+    } while (changed);
+    if (
+      lastTransform &&
+      ["center", "from", "to", "line", "circle"].some((key) =>
+        lastTransform[key] != null && removed.has(lastTransform[key])
+      )
+    ) lastTransform = null;
+    selected = null;
+    pending = [];
+    hover = null;
+    intersectionsPreview = [];
+    draw();
+    setStatus(
+      `Deleted ${target.label}${
+        dependentCount
+          ? ` and ${dependentCount} dependent object${
+            dependentCount === 1 ? "" : "s"
+          }`
+          : ""
+      }`,
+    );
   }
   function dependsOn(object, id, seen = new Set()) {
     if (!object || seen.has(object.id)) return false;
@@ -2528,6 +2761,10 @@
     }
   }
   function construct(p) {
+    if (tool === "delete") {
+      deleteObject(nearest(p) || pickAnnotation(p) || pickShape(p));
+      return;
+    }
     if (tool === "radical") {
       const circle = pickShape(p);
       if (!circle || circle.type !== "circle" || circle.inverseDomain) {
@@ -3706,7 +3943,9 @@
   }
   function hoverTarget(p) {
     const point = nearest(p), shape = pickShape(p);
-    if (tool === "select") return point || pickAnnotation(p) || shape;
+    if (tool === "select" || tool === "delete") {
+      return point || pickAnnotation(p) || shape;
+    }
     if (
       tool === "point" || tool === "coordinates" ||
       ["text", "comment", "number", "expression", "image"].includes(tool)
@@ -3807,6 +4046,7 @@
     };
   }
   canvas.onpointerdown = (e) => {
+    canvas.focus({ preventScroll: true });
     canvas.setPointerCapture(e.pointerId);
     const s = pointer(e), p = world(s);
     if (tool === "select") {
@@ -3821,7 +4061,10 @@
         const annotation = pickAnnotation(p),
           shape = annotation || pickShape(p);
         selected = shape?.id ?? null;
-        drag = annotation
+        drag = annotation &&
+            ["text", "comment", "number", "expression", "image"].includes(
+              annotation.type,
+            )
           ? {
             id: annotation.id,
             offsetX: p.x - annotation.x,
@@ -3938,6 +4181,88 @@
     canvas.style.cursor = "";
     draw();
   };
+  const favoriteStorageKey = "dynageoweb.favoriteTools.v1";
+  const defaultFavorites = [
+    "select",
+    "point",
+    "line",
+    "segment",
+    "circle",
+    "intersection",
+  ];
+  let favorites = [];
+  function toolOptions() {
+    return [...$("#toolPicker").options];
+  }
+  function toolLabel(value) {
+    return toolOptions().find((option) => option.value === value)
+      ?.textContent || value;
+  }
+  function loadFavorites() {
+    try {
+      const stored = localStorage.getItem(favoriteStorageKey);
+      const parsed = stored === null ? defaultFavorites : JSON.parse(stored);
+      const valid = new Set(toolOptions().map((option) => option.value));
+      favorites = Array.isArray(parsed)
+        ? [
+          ...new Set(parsed.filter((value) =>
+            typeof value === "string" && valid.has(value)
+          )),
+        ]
+        : defaultFavorites.slice();
+    } catch {
+      favorites = defaultFavorites.slice();
+    }
+  }
+  function saveFavorites() {
+    try {
+      localStorage.setItem(favoriteStorageKey, JSON.stringify(favorites));
+      return true;
+    } catch {
+      return false;
+    }
+  }
+  function renderFavorites() {
+    const bar = $("#favoriteTools");
+    bar.replaceChildren();
+    for (const value of favorites) {
+      const label = toolLabel(value);
+      const item = document.createElement("span");
+      item.className = "favorite-item" + (tool === value ? " active" : "");
+      const choose = document.createElement("button");
+      choose.type = "button";
+      choose.className = "favorite-choice";
+      choose.textContent = label;
+      choose.setAttribute("aria-pressed", String(tool === value));
+      choose.onclick = () => setTool(value);
+      const remove = document.createElement("button");
+      remove.type = "button";
+      remove.className = "favorite-remove";
+      remove.textContent = "×";
+      remove.setAttribute("aria-label", "Remove " + label + " from favorites");
+      remove.onclick = () => changeFavorite(value);
+      item.append(choose, remove);
+      bar.append(item);
+    }
+    const pinned = favorites.includes(tool);
+    $("#favoriteToggle").textContent = pinned
+      ? "Remove current tool"
+      : "Add current tool";
+    $("#favoriteToggle").setAttribute("aria-pressed", String(pinned));
+  }
+  function changeFavorite(value) {
+    const pinned = favorites.includes(value);
+    favorites = pinned
+      ? favorites.filter((item) => item !== value)
+      : [...favorites, value];
+    const saved = saveFavorites();
+    renderFavorites();
+    setStatus(
+      saved
+        ? (pinned ? "Removed from favorites" : "Added to favorites")
+        : "Favorites changed for this session; browser storage is unavailable",
+    );
+  }
   function setTool(next) {
     previewCache = null;
     tool = next;
@@ -3949,6 +4274,8 @@
     draw();
     $("#hint").textContent = tool === "select"
       ? "Select and drag points · Choose a tool to construct"
+      : tool === "delete"
+      ? "Click an object to delete it"
       : tool === "point"
       ? "Click anywhere to place a free point"
       : tool === "coordinates"
@@ -4007,8 +4334,10 @@
       ? "Click a point, then a line or segment"
       : "Click two points to create a " + tool;
     setStatus("Tool: " + tool);
+    renderFavorites();
   }
   $("#toolPicker").onchange = (e) => setTool(e.target.value);
+  $("#favoriteToggle").onclick = () => changeFavorite(tool);
   function restore(from, to) {
     if (!from.length) return;
     previewCache = null;
@@ -4480,6 +4809,11 @@
   };
   addEventListener("keydown", (e) => {
     if (e.target.matches("input, select, textarea")) return;
+    if ((e.key === "Delete" || e.key === "Backspace") && selected != null) {
+      e.preventDefault();
+      deleteObject(objects.find((o) => o.id === selected));
+      return;
+    }
     const keys = {
       v: "select",
       p: "point",
@@ -4503,6 +4837,8 @@
     }
   });
   addEventListener("resize", resize);
+  loadFavorites();
+  renderFavorites();
   buttons();
   resize();
 })();
