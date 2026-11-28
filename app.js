@@ -4234,13 +4234,16 @@
       choose.className = "favorite-choice";
       choose.textContent = label;
       choose.setAttribute("aria-pressed", String(tool === value));
-      choose.onclick = () => setTool(value);
+      choose.onclick = () => {
+        setTool(value);
+        bar.children[favorites.indexOf(value)]?.firstElementChild?.focus();
+      };
       const remove = document.createElement("button");
       remove.type = "button";
       remove.className = "favorite-remove";
       remove.textContent = "×";
       remove.setAttribute("aria-label", "Remove " + label + " from favorites");
-      remove.onclick = () => changeFavorite(value);
+      remove.onclick = () => changeFavorite(value, "remove");
       item.append(choose, remove);
       bar.append(item);
     }
@@ -4250,13 +4253,20 @@
       : "Add current tool";
     $("#favoriteToggle").setAttribute("aria-pressed", String(pinned));
   }
-  function changeFavorite(value) {
+  function changeFavorite(value, focusTarget) {
     const pinned = favorites.includes(value);
+    const previousIndex = favorites.indexOf(value);
     favorites = pinned
       ? favorites.filter((item) => item !== value)
       : [...favorites, value];
     const saved = saveFavorites();
     renderFavorites();
+    if (focusTarget === "remove") {
+      const next = $("#favoriteTools")
+        .children[Math.min(previousIndex, favorites.length - 1)];
+      if (next?.firstElementChild) next.firstElementChild.focus();
+      else $("#favoriteToggle").focus();
+    } else if (focusTarget === "toggle") $("#favoriteToggle").focus();
     setStatus(
       saved
         ? (pinned ? "Removed from favorites" : "Added to favorites")
@@ -4337,7 +4347,7 @@
     renderFavorites();
   }
   $("#toolPicker").onchange = (e) => setTool(e.target.value);
-  $("#favoriteToggle").onclick = () => changeFavorite(tool);
+  $("#favoriteToggle").onclick = () => changeFavorite(tool, "toggle");
   function restore(from, to) {
     if (!from.length) return;
     previewCache = null;
