@@ -17,6 +17,7 @@
       <button class="tool" data-tool="line" title="Line through two points (L)"><b>╱</b><span>Line</span></button>
       <button class="tool" data-tool="ray" title="Ray through two points"><b>↗</b><span>Ray</span></button>
       <button class="tool" data-tool="segment" title="Segment between two points (S)"><b>／</b><span>Segment</span></button>
+      <button class="tool" data-tool="arc" title="Arc from center, start and end direction"><b>⌒</b><span>Arc</span></button>
       <button class="tool" data-tool="vector" title="Vector from two points"><b>→</b><span>Vector</span></button>
       <button class="tool" data-tool="fixedsegment" title="Segment with specified length"><b>↦</b><span>Fixed length</span></button>
       <button class="tool" data-tool="triangle" title="Triangle through three points"><b>△</b><span>Triangle</span></button>
@@ -27,6 +28,11 @@
       <button class="tool" data-tool="bisector" title="Perpendicular bisector of two points"><b>⟂</b><span>Bisector</span></button>
       <button class="tool" data-tool="circle" title="Circle by center and point (C)"><b>◯</b><span>Circle</span></button>
       <button class="tool" data-tool="intersection" title="Intersection (I)"><b>×</b><span>Intersect</span></button>
+      <button class="tool" data-tool="tangent" title="Tangent to a circle at a point"><b>⊢</b><span>Tangent</span></button>
+      <button class="tool" data-tool="normal" title="Normal to a circle at a point"><b>⊥</b><span>Normal</span></button>
+      <button class="tool" data-tool="chord" title="Chord cut by a line and circle"><b>◒</b><span>Chord</span></button>
+      <button class="tool" data-tool="polar" title="Polar line of a point with respect to a circle"><b>ℓ</b><span>Polar</span></button>
+      <button class="tool" data-tool="pole" title="Pole of a line with respect to a circle"><b>⊙</b><span>Pole</span></button>
       <button class="tool" data-tool="parallel" title="Parallel line through a point"><b>∥</b><span>Parallel</span></button>
       <button class="tool" data-tool="perpendicular" title="Perpendicular line through a point"><b>⊥</b><span>Perpendicular</span></button>
       <button class="tool" data-tool="translate" title="Translate an object by two points"><b>⇢</b><span>Translate</span></button>
@@ -36,15 +42,19 @@
       <button class="tool" data-tool="reflect" title="Reflect an object in a line"><b>⇄</b><span>Reflect</span></button>
       <button class="tool" data-tool="polygon" title="Polygon: select vertices then click first point"><b>⬠</b><span>Polygon</span></button>
       <button class="tool" data-tool="area" title="Measure polygon area"><b>▧</b><span>Area</span></button>
+      <button class="tool" data-tool="image" title="Place an image"><b>▧</b><span>Image</span></button>
+      <button class="tool" data-tool="number" title="Place a numeric value"><b>#</b><span>Number</span></button>
+      <button class="tool" data-tool="expression" title="Place an expression"><b>ƒ</b><span>Expression</span></button>
       <button class="tool" data-tool="text" title="Add a text annotation"><b>T</b><span>Text</span></button>
       <button class="tool" data-tool="angle" title="Measure angle using three points"><b>∠</b><span>Angle</span></button>
       <button class="tool" data-tool="distance" title="Measure distance"><b>↔</b><span>Distance</span></button>
       <button class="tool" data-tool="midpoint" title="Midpoint of two points (M)"><b>◇</b><span>Midpoint</span></button>
     </nav>
-    <div class="actions"><button id="undo" title="Undo">↶</button><button id="redo" title="Redo">↷</button><i></i><button id="pointOptions" title="Edit selected point">Point settings</button><button id="gridSnap" title="Toggle grid snapping">Snap: off</button><button id="new">New</button><button id="open">Open</button><button id="save" class="primary">Save</button><input id="file" type="file" accept=".json,.geo,.geox,application/json" hidden></div>
+    <div class="actions"><button id="undo" title="Undo">↶</button><button id="redo" title="Redo">↷</button><i></i><button id="editObject" title="Edit selected annotation or value">Edit</button><button id="pointOptions" title="Edit selected point">Point settings</button><button id="gridSnap" title="Toggle grid snapping">Snap: off</button><button id="new">New</button><button id="open">Open</button><button id="save" class="primary">Save</button><input id="imageFile" type="file" accept="image/*" hidden><input id="file" type="file" accept=".json,.geo,.geox,application/json" hidden></div>
   </header>
   <main><section class="stage"><canvas id="board" aria-label="Geometry construction canvas"></canvas><div id="hint" class="hint">Select and drag points · Choose a tool to construct</div><div class="zoom"><button id="zoomOut">−</button><span id="zoomText">100%</span><button id="zoomIn">+</button><button id="fit" title="Fit drawing">⌗</button></div></section>
   <aside class="sidebar"><div class="panel-head"><div><span class="eyebrow">DRAWING</span><h1 id="drawingName">Untitled construction</h1></div><button id="rename" title="Rename">✎</button></div><div class="section-title">OBJECTS <span id="objectCount">0</span></div><div id="objectList" class="object-list"><div class="empty">Your construction objects will appear here.</div></div><div class="inspector"><div class="section-title">INSPECTOR</div><div id="inspectContent" class="inspect-empty">Select an object to see its details.</div></div><div class="sidebar-foot"><span class="status-dot"></span><span id="status">Ready</span><span class="coordinates" id="coords">x: — &nbsp; y: —</span></div></aside></main>
+  <script src="expressions.js"></script>
   <script src="app.js"></script>
 </body>
 </html>
