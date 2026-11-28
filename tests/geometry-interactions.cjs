@@ -3,7 +3,10 @@ const fs = require('node:fs');
 const vm = require('node:vm');
 
 const elements = new Map();
-const context = new Proxy({}, { get: (target, key) => target[key] || (() => {}) });
+let transform=[1,0,0,1,0,0],stack=[],arcs=[];
+function multiply(m,n){return [m[0]*n[0]+m[2]*n[1],m[1]*n[0]+m[3]*n[1],m[0]*n[2]+m[2]*n[3],m[1]*n[2]+m[3]*n[3],m[0]*n[4]+m[2]*n[5]+m[4],m[1]*n[4]+m[3]*n[5]+m[5]]}
+const canvasMethods={setTransform(...m){transform=m},save(){stack.push(transform.slice())},restore(){transform=stack.pop()},translate(x,y){transform=multiply(transform,[1,0,0,1,x,y])},scale(x,y){transform=multiply(transform,[x,0,0,y,0,0])},transform(...m){transform=multiply(transform,m)},clearRect(){arcs=[]},arc(x,y){arcs.push({x:transform[0]*x+transform[2]*y+transform[4],y:transform[1]*x+transform[3]*y+transform[5]})}};
+const context = new Proxy(canvasMethods, { get: (target, key) => target[key] || (() => {}) });
 function element(selector) {
   if (!elements.has(selector)) elements.set(selector, {
     textContent: '', innerHTML: '', style: {}, dataset: {}, classList: {toggle(){}},
@@ -21,15 +24,16 @@ const tools = toolNames.map(name => {const el=element(`tool:${name}`);el.dataset
 require('../expressions.js');
 require('../geometry.js');
 require('../rational.js');
+const listeners={};
 const sandbox = {DynaExpressions:globalThis.DynaExpressions,DynaGeometry:globalThis.DynaGeometry,DynaRational:globalThis.DynaRational,document:{querySelector:element,querySelectorAll:s=>s==='.tool'?tools:[]},
-  addEventListener(){}, devicePixelRatio:1, prompt:()=>null, console, Math, Date, Blob, URL};
+  addEventListener(type,callback){listeners[type]=callback}, devicePixelRatio:1, prompt:()=>null, console, Math, Date, Blob, URL, Image:class{constructor(){this.complete=true;this.naturalWidth=10}}, FileReader:class{readAsDataURL(){this.result='data:image/png;base64,AA==';this.onload()}}};
 let source=fs.readFileSync('app.js','utf8');
 source=source.replace('buttons();resize();\n})();', `buttons();resize();
   globalThis.api={setTool,construct,draw,setSelected(id){selected=id},expressionValues,hoverTarget,visibleLine,get objects(){return objects},set objects(v){objects=v},intersections,nearest};
 })();`);
 vm.runInNewContext(source,sandbox);
 const api=sandbox.api;
-element('#toolPicker').onchange({target:{value:'midpoint'}});assert.equal(element('#toolPicker').value,'midpoint');assert.match(element('#hint').textContent,/midpoint/);
+element('#toolPicker').onchange({target:{value:'midpoint'}});assert.equal(element('#toolPicker').value,'midpoint');assert.match(element('#hint').textContent,/midpoint/);listeners.keydown({target:{matches:()=>false},key:'l',ctrlKey:false,metaKey:false,altKey:false});assert.equal(element('#toolPicker').value,'line');
 function tool(name, ...points){api.setTool(name);for(const p of points) api.construct(p)}
 const p=(x,y)=>({x,y});
 const clipped=api.visibleLine(p(0,0),p(.001,0));assert.ok(Math.abs(clipped[0].x+400)<1e-8);assert.ok(Math.abs(clipped[1].x-400)<1e-8);const clippedRay=api.visibleLine(p(0,0),p(.001,0),true);assert.equal(clippedRay[0].x,0);assert.equal(clippedRay[1].x,400);
@@ -84,6 +88,8 @@ tool('point',p(-200,0),p(200,0));tool('line',p(-200,0),p(200,0));const axis=api.
 // Polygon inversion creates one bounded image curve per edge.
 api.objects=[];tool('point',p(0,0),p(100,0),p(200,0),p(300,0),p(200,100));tool('circle',p(0,0),p(100,0));tool('polygon',p(200,0),p(300,0),p(200,100),p(200,0));tool('invert',p(250,0),p(0,100));
 const inverseEdges=api.objects.filter(o=>o.inverseDomain);assert.equal(inverseEdges.length,3);assert.ok(inverseEdges.every(o=>!o.hidden));const inversePolygonSnapshot=JSON.stringify({format:'DynaGeoWeb',version:1,name:'Inverted polygon',objects:api.objects});
+// A normal is perpendicular to the tangent at a circle point.
+api.objects=[];tool('point',p(0,0),p(100,0));tool('circle',p(0,0),p(100,0));tool('normal',p(100,0),p(0,100));const normal=api.objects.find(o=>o.label==='Normal'),normalEnd=api.objects.find(o=>o.id===normal.b);assert.equal(normalEnd.y,0);assert.notEqual(normalEnd.x,100);
 // A point and tangent remain attached to an affine ellipse.
 api.objects=[];tool('point',p(0,0),p(100,0));tool('circle',p(0,0),p(100,0));sandbox.prompt=()=> '2,0,0,1,0,0';tool('affine',p(0,100));
 tool('onshape',p(200,0));const ellipsePoint=api.objects.filter(o=>o.type==='point'&&!o.hidden).at(-1);assert.equal(ellipsePoint.x,200);
@@ -115,6 +121,8 @@ api.objects=[];tool('point',p(0,0),p(100,0),p(0,50));tool('line',p(0,0),p(100,0)
 api.objects=[];tool('point',p(0,0),p(100,0));sandbox.prompt=()=> '30';tool('fixedsegment',p(0,0),p(100,0));const fixedSegment=api.objects.find(o=>o.label==='Fixed segment'),fixedEnd=api.objects.find(o=>o.id===fixedSegment.b);assert.equal(fixedEnd.x,30);api.objects[1].x=0;api.objects[1].y=100;api.draw();assert.equal(fixedEnd.x,0);assert.equal(fixedEnd.y,30);element('#undo').click();assert.ok(!api.objects.some(o=>o.label==='Fixed segment'));element('#redo').click();assert.ok(api.objects.some(o=>o.label==='Fixed segment'));
 // Reflecting a segment tracks both its endpoints and its axis.
 api.objects=[];tool('point',p(0,0),p(100,0),p(0,50),p(100,50));tool('segment',p(0,0),p(100,0));tool('line',p(0,50),p(100,50));tool('reflect',p(50,0),p(50,50));const reflectedSegment=api.objects.find(o=>o.label.endsWith('′')&&o.type==='segment');assert.ok(reflectedSegment);const reflectedStart=api.objects.find(o=>o.id===reflectedSegment.a);assert.equal(reflectedStart.y,100);api.objects[2].y=60;api.objects[3].y=60;api.draw();assert.equal(reflectedStart.y,120);
+// Dilation and repeated mapping operate on full shapes.
+api.objects=[];tool('point',p(0,0),p(100,0),p(0,100));tool('segment',p(100,0),p(0,100));sandbox.prompt=()=> '2';tool('dilate',p(50,50),p(0,0));const scaled=api.objects.find(o=>o.type==='segment'&&o.label.endsWith('′'));assert.ok(scaled);assert.equal(api.objects.find(o=>o.id===scaled.a).x,200);tool('repeatmap',p(150,50));assert.equal(api.objects.filter(o=>o.type==='segment'&&o.label.endsWith('′')).length,2);
 // A straight angle has a valid perpendicular bisector.
 api.objects=[];tool('point',p(-100,0),p(0,0),p(100,0));tool('anglebisector',p(-100,0),p(0,0),p(100,0));const straightBisector=api.objects.find(o=>o.label==='Angle bisector'),bisectorDirection=api.objects.find(o=>o.id===straightBisector.b);assert.ok(!bisectorDirection.invalid);assert.equal(bisectorDirection.x,0);assert.ok(Math.abs(bisectorDirection.y)>1);
 // A regular polygon follows both defining vertices.
@@ -141,12 +149,14 @@ const chord=api.objects.find(o=>o.label==='Chord');assert.ok(chord);let chordEnd
 api.objects[2].y=60;api.objects[3].y=60;api.draw();assert.ok(Math.abs(Math.abs(chordEnd.x)-80)<1e-7);
 // Points can be bound to polygon edges and follow their vertices.
 api.objects=[];tool('point',p(0,0),p(100,0),p(0,100));tool('polygon',p(0,0),p(100,0),p(0,100),p(0,0));tool('onshape',p(50,0));const edgePoint=api.objects.filter(o=>o.type==='point'&&!o.hidden).at(-1);assert.equal(edgePoint.x,50);api.objects[1].x=200;api.draw();assert.equal(edgePoint.x,100);
+// Angle measurements and marks follow all three points.
+api.objects=[];tool('point',p(100,0),p(0,0),p(0,100));tool('angle',p(100,0),p(0,0),p(0,100));assert.equal(api.expressionValues().Angle1,90);api.objects[2].x=100;api.draw();assert.ok(Math.abs(api.expressionValues().Angle1-45)<1e-8);
 // Areas and measured segment lengths update with their defining points.
 api.objects=[];tool('point',p(0,0),p(100,0));tool('circle',p(0,0),p(100,0));tool('area',p(0,100));assert.ok(Math.abs(api.expressionValues().Area1-Math.PI*10000)<1e-7);
 api.objects[1].x=50;api.draw();assert.ok(Math.abs(api.expressionValues().Area1-Math.PI*2500)<1e-7);
 tool('segment',p(0,0),p(50,0));api.setTool('length');assert.equal(api.hoverTarget(p(25,0)).type,'segment');assert.equal(api.hoverTarget(p(0,50)).type,'circle');tool('length',p(25,0));assert.equal(api.expressionValues().Length1,50);tool('length',p(0,50));assert.ok(Math.abs(api.expressionValues().Length2-100*Math.PI)<1e-7);
 // Pointer input and grid snapping use the same world coordinates.
-api.objects=[];api.setTool('point');element('#gridSnap').click();element('#board').onpointerdown({pointerId:1,clientX:433,clientY:348});assert.equal(api.objects[0].x,40);assert.equal(api.objects[0].y,40);element('#gridSnap').click();
+api.objects=[];api.setTool('point');element('#gridSnap').click();element('#board').onpointerdown({pointerId:1,clientX:433,clientY:348});assert.equal(api.objects[0].x,40);assert.equal(api.objects[0].y,40);assert.ok(arcs.some(p=>p.x===440&&p.y===340));element('#gridSnap').click();api.objects=[];element('#zoomIn').click();element('#board').onpointerdown({pointerId:1,clientX:523,clientY:348});assert.ok(arcs.some(p=>Math.abs(p.x-523)<1e-8&&Math.abs(p.y-348)<1e-8));element('#fit').click();
 // Coordinate entry and numeric annotations retain their values.
 api.objects=[];let replies=['12.5','-4'];sandbox.prompt=()=>replies.shift();tool('coordinates',p(0,0));assert.equal(api.objects[0].x,12.5);assert.equal(api.objects[0].y,4);assert.equal(api.expressionValues().A_x,12.5);assert.equal(api.expressionValues().A_y,-4);
 replies=['n1','3'];sandbox.prompt=()=>replies.shift();tool('number',p(30,30));replies=['twice','n1*2'];tool('expression',p(40,40));assert.equal(api.expressionValues().twice,6);
@@ -155,6 +165,11 @@ sandbox.prompt=()=> 'Updated comment';tool('comment',p(50,50));assert.ok(api.obj
 api.objects=[{id:1,type:'point',label:'A',x:0,y:0},{id:2,type:'point',label:'B',x:5,y:0},{id:3,type:'point',label:'C',x:6,y:0},{id:4,type:'point',label:'D',x:11,y:0},{id:5,type:'circle',label:'c1',a:1,b:2},{id:6,type:'circle',label:'c2',a:3,b:4},{id:7,type:'point',label:'E',x:3,y:4,dependency:{type:'intersection',objects:[5,6],branch:0}},{id:8,type:'point',label:'F',x:0,y:10},{id:9,type:'line',label:'g',a:7,b:8},{id:10,type:'point',label:'G',x:-10,y:0},{id:11,type:'point',label:'H',x:10,y:0},{id:12,type:'line',label:'h',a:10,b:11},{id:13,type:'point',label:'I',x:0,y:0,dependency:{type:'intersection',objects:[9,12],branch:0}}];api.draw();assert.ok(!api.objects[12].invalid);api.objects[2].x=20;api.objects[3].x=25;api.draw();assert.equal(api.objects[6].invalid,true);assert.equal(api.objects[12].invalid,true);api.objects[2].x=6;api.objects[3].x=11;api.draw();assert.ok(!api.objects[6].invalid);assert.ok(!api.objects[12].invalid);
 // Distinct composite curves intersect through their rational construction history.
 api.objects=[{id:101,type:'point',label:'A',x:0,y:0},{id:102,type:'point',label:'B',x:2,y:0},{id:103,type:'point',label:'C',x:0,y:1},{id:104,type:'ellipse',label:'e',a:101,b:102,c:103},{id:105,type:'point',label:'D',x:1,y:0},{id:106,type:'circle',label:'c',a:101,b:105},{id:107,type:'inverseCurve',label:'inverse',inverseDomain:{source:104,circle:106}},{id:108,type:'mappedCurve',label:'shifted',mappedDomain:{source:107,spec:{kind:'translate',from:101,to:105}}}];api.draw();const composed=api.intersections(api.objects[6],api.objects[7]);assert.equal(composed.length,3);for(const p of composed){const d=p.x*p.x+p.y*p.y,dx=p.x-1,e=dx*dx+p.y*p.y;assert.ok(Math.abs((p.x/d)**2/4+(p.y/d)**2-1)<1e-5);assert.ok(Math.abs((dx/e)**2/4+(p.y/e)**2-1)<1e-5)}
+// Affine-map coefficients use the same upward-positive y axis as coordinate entry.
+api.objects=[];tool('point',p(20,-30));sandbox.prompt=()=> '1,2,3,7,3,4';tool('affine',p(20,-30));const affinePoint=api.objects.filter(o=>o.type==='point'&&!o.hidden).at(-1);assert.equal(affinePoint.x,83);assert.equal(affinePoint.y,-274);
+// Fixed points cannot be dragged; text and images are saved as objects.
+api.objects=[];tool('point',p(0,0));api.setSelected(api.objects[0].id);sandbox.prompt=()=> 'fix';element('#pointOptions').click();api.setTool('select');element('#board').onpointerdown({pointerId:1,clientX:400,clientY:300});element('#board').onpointermove({clientX:430,clientY:340});element('#board').onpointerup();assert.equal(api.objects[0].x,0);assert.equal(api.objects[0].y,0);
+sandbox.prompt=()=> 'Label';tool('text',p(20,20));assert.ok(api.objects.some(o=>o.type==='text'&&o.text==='Label'));tool('image',p(30,30));element('#imageFile').onchange({target:{files:[{}],value:'image.png'}});assert.ok(api.objects.some(o=>o.type==='image'&&o.data.startsWith('data:image/')));
 // Opening a saved drawing restores dynamic relationships.
 (async()=>{
   api.objects=[];await element('#file').onchange({target:{files:[{text:async()=>inversePolygonSnapshot}],value:'polygon.json'}});assert.equal(api.objects.filter(o=>o.inverseDomain).length,3);
