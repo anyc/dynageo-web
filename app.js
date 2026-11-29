@@ -45,6 +45,7 @@
     name = "Untitled construction",
     dpr = 1,
     snap = false,
+    showAxisLabels = false,
     lastTransform = null,
     previewCache = null,
     geometryDirty = true;
@@ -334,6 +335,47 @@
     ctx.moveTo(0, top);
     ctx.lineTo(0, bottom);
     ctx.stroke();
+    if (showAxisLabels) {
+      const labelStep = step * Math.max(1, Math.ceil(55 / (step * zoom)));
+      ctx.fillStyle = "#687d83";
+      ctx.font = "11px DM Sans, sans-serif";
+      if (top <= 0 && bottom >= 0) {
+        for (
+          let x = Math.ceil(left / labelStep) * labelStep;
+          x <= right;
+          x += labelStep
+        ) {
+          ctx.save();
+          ctx.translate(x, 0);
+          ctx.scale(1 / zoom, 1 / zoom);
+          ctx.fillText(
+            String(x === 0 ? 0 : x),
+            4,
+            bottom * zoom < 18 ? -5 : 14,
+          );
+          ctx.restore();
+        }
+      }
+      if (left <= 0 && right >= 0) {
+        for (
+          let y = Math.ceil(top / labelStep) * labelStep;
+          y <= bottom;
+          y += labelStep
+        ) {
+          if (y === 0) continue;
+          ctx.save();
+          ctx.translate(0, y);
+          ctx.scale(1 / zoom, 1 / zoom);
+          const label = String(-y);
+          ctx.fillText(
+            label,
+            right * zoom < 45 ? -ctx.measureText(label).width - 5 : 5,
+            -4,
+          );
+          ctx.restore();
+        }
+      }
+    }
     for (const o of objects) if (o.type !== "point" && !o.hidden) drawShape(o);
     for (const o of objects) {
       if (o.type === "distance") {
@@ -4818,6 +4860,13 @@
     draw();
     setStatus("Object updated");
   }
+  $("#axisLabels").onclick = () => {
+    showAxisLabels = !showAxisLabels;
+    $("#axisLabels").textContent = "Axis numbers: " +
+      (showAxisLabels ? "on" : "off");
+    $("#axisLabels").setAttribute("aria-pressed", String(showAxisLabels));
+    draw();
+  };
   $("#gridSnap").onclick = () => {
     snap = !snap;
     $("#gridSnap").textContent = "Snap: " + (snap ? "on" : "off");
