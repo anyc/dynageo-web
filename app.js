@@ -3055,6 +3055,18 @@
     }
   }
   function construct(p) {
+    const previousIds = new Set(objects.map((o) => o.id));
+    constructAt(p);
+    const created = objects.findLast((o) =>
+      !o.hidden && !previousIds.has(o.id)
+    );
+    if (created) {
+      selected = created.id;
+      hover = null;
+      draw();
+    }
+  }
+  function constructAt(p) {
     if (["text", "comment", "number", "expression", "image"].includes(tool)) {
       const existing = pickAnnotation(p, tool);
       if (existing) {
@@ -5054,7 +5066,7 @@
         return;
       }
       saveHistory();
-      objects.push({
+      const image = {
         id: newId(),
         type: "image",
         label: "Image",
@@ -5063,7 +5075,10 @@
         y: p.y,
         width: 160,
         height: 120,
-      });
+      };
+      objects.push(image);
+      selected = image.id;
+      hover = null;
       draw();
       setStatus("Image added");
     };
