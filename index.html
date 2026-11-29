@@ -100,19 +100,14 @@
     </nav>
     <div class="actions" id="actions">
       <button id="undo" title="Undo">↶</button><button id="redo" title="Redo">↷</button><i></i>
-      <details id="colorMenu" class="toolbar-menu">
-        <summary id="colorMenuSummary" class="toolbar-menu-summary" title="Color of the selected object"><span id="colorSwatch" class="color-swatch" aria-hidden="true"></span><span data-i18n="Color">Color</span><span aria-hidden="true">▾</span></summary>
-        <div id="colorMenuPanel" class="toolbar-menu-panel">
-          <label class="color-control"><span data-i18n="Color">Color</span><input id="objectColor" type="color" value="#000000" disabled></label>
-          <button id="resetColor" type="button" title="Restore the selected object’s default color" disabled data-i18n="Reset color">Reset color</button>
-        </div>
-      </details>
+      <button id="panelToggle" type="button" aria-controls="propertiesPanel" aria-expanded="false" data-i18n="Properties">Properties</button>
       <button id="pointOptions" title="Edit selected point" data-i18n="Point settings">Point settings</button>
       <details id="settingsMenu" class="toolbar-menu">
         <summary id="settingsMenuSummary" class="toolbar-menu-summary"><span data-i18n="Settings">Settings</span><span aria-hidden="true">▾</span></summary>
         <div id="settingsMenuPanel" class="toolbar-menu-panel">
           <label class="language-control"><span data-i18n="Language">Language</span><select id="language" aria-label="Language"><option value="en">English</option><option value="de">Deutsch</option></select></label>
           <button id="gridSnap" type="button" aria-pressed="false" title="Snap new and moved free points to the grid">Snap: off</button>
+          <button id="rename" type="button" data-i18n="Rename drawing">Rename drawing</button>
           <button id="axisLabels" type="button" aria-pressed="false" title="Show coordinate numbers on the axes">Axis numbers: off</button>
         </div>
       </details>
@@ -125,7 +120,13 @@
     <button id="favoriteToggle" class="favorite-toggle" type="button" data-i18n="Add current tool">Add current tool</button>
   </nav>
   <main><section class="stage"><canvas id="board" tabindex="0" aria-label="Geometry construction canvas"></canvas><div id="notice" class="notice" role="status" aria-live="polite">Ready</div><div id="hint" class="hint">Select and drag points · Choose a tool to construct</div><div class="zoom"><button id="zoomOut">−</button><span id="zoomText">100%</span><button id="zoomIn">+</button><button id="fit" title="Fit drawing">⌗</button></div></section>
-  <aside class="sidebar"><div class="panel-head"><div><span class="eyebrow" data-i18n="DRAWING">DRAWING</span><h1 id="drawingName">Untitled construction</h1></div><button id="rename" title="Rename">✎</button></div><div class="section-title"><span data-i18n="OBJECTS">OBJECTS</span> <span id="objectCount">0</span></div><div id="objectList" class="object-list"><div class="empty">Your construction objects will appear here.</div></div><div class="inspector"><div class="section-title" data-i18n="INSPECTOR">INSPECTOR</div><div id="inspectContent" class="inspect-empty">Select an object to see its details.</div></div><div class="sidebar-foot"><span class="status-dot"></span><span id="status">Ready</span><span class="coordinates" id="coords">x: — &nbsp; y: —</span></div></aside></main>
+  <aside class="sidebar" id="propertiesPanel" data-open="false" aria-label="Object properties">
+    <div class="properties-head"><h1 data-i18n="Properties">Properties</h1><button id="panelClose" type="button" aria-label="Close properties">×</button></div>
+    <div class="object-picker"><label for="objectSelect" data-i18n="Object">Object</label><select id="objectSelect"><option value="" data-i18n="Select an object">Select an object</option></select></div>
+    <div class="inspector"><div id="inspectContent" class="inspect-empty">Select an object to see its details.</div>
+      <div class="property-color"><label class="color-control"><span data-i18n="Color">Color</span><input id="objectColor" type="color" value="#000000" disabled></label><button id="resetColor" type="button" title="Restore the selected object’s default color" disabled data-i18n="Reset color">Reset color</button></div>
+    </div>
+    <div class="sidebar-foot"><span class="status-dot"></span><span id="status">Ready</span><span class="coordinates" id="coords">x: — &nbsp; y: —</span></div></aside></main>
   <dialog id="deleteDialog" aria-labelledby="deleteDialogTitle" aria-describedby="deleteDialogDescription">
     <h2 id="deleteDialogTitle" data-i18n="Delete object">Delete object</h2>
     <p id="deleteDialogDescription"></p>

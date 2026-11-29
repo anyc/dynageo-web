@@ -841,110 +841,150 @@
     ctx.fillText(o.label, 8, -8);
     ctx.restore();
   }
+  let objectSelectorSignature = "";
   function renderList() {
-    const colored = objects.find((o) => o.id === selected && !o.hidden);
-    const canColor = !!colored && colored.type !== "image";
+    const visible = objects.filter((o) => !o.hidden);
+    const o = visible.find((item) => item.id === selected);
+    const canColor = !!o && o.type !== "image";
     $("#objectColor").disabled = !canColor;
-    $("#objectColor").value = canColor ? colorFor(colored) : "#000000";
-    $("#colorSwatch").style.backgroundColor = canColor
-      ? colorFor(colored)
-      : "transparent";
-    $("#colorSwatch").dataset.empty = String(!canColor);
-    $("#resetColor").disabled = !canColor || !colored.color;
-    $("#objectCount").textContent = objects.filter((o) => !o.hidden).length;
-    const list = $("#objectList");
-    if (!objects.length) {
-      list.innerHTML = `<div class="empty">${
-        t("Your construction objects will appear here.")
-      }</div>`;
-      $("#inspectContent").className = "inspect-empty";
-      $("#inspectContent").textContent = t(
-        "Select an object to see its details.",
-      );
-      return;
+    $("#objectColor").value = canColor ? colorFor(o) : "#000000";
+    $("#resetColor").disabled = !canColor || !o.color;
+    const select = $("#objectSelect");
+    const signature = JSON.stringify([
+      language,
+      visible.map((item) => [item.id, item.label, item.type]),
+    ]);
+    if (signature !== objectSelectorSignature) {
+      select.innerHTML =
+        `<option value="">${escapeText(t("Select an object"))}</option>` +
+        visible.map((item) =>
+          `<option value="${escapeText(item.id)}">${escapeText(item.label)} · ${
+            escapeText(t(item.type))
+          }</option>`
+        ).join("");
+      objectSelectorSignature = signature;
     }
-    list.innerHTML = objects.filter((o) => !o.hidden).slice().reverse().map(
-      (o) =>
-        `<div class="object-row ${
-          selected === o.id ? "selected" : ""
-        }" data-id="${escapeText(o.id)}"><span class="object-icon">${
-          o.type === "point"
-            ? "•"
-            : o.type === "circle"
-            ? "◯"
-            : o.type === "line"
-            ? "╱"
-            : "／"
-        }</span><span>${escapeText(o.label)}</span><span class="object-sub">${
-          escapeText(t(o.type))
-        }</span></div>`,
-    ).join("");
-    all(".object-row").forEach((row) =>
-      row.onclick = () => {
-        selected = +row.dataset.id;
-        draw();
-      }
-    );
-    const o = objects.find((x) => x.id === selected),
-      box = $("#inspectContent");
+    select.value = o ? String(o.id) : "";
+    const box = $("#inspectContent");
     if (!o) {
       box.className = "inspect-empty";
       box.textContent = t("Select an object to see its details.");
       return;
     }
     box.className = "inspect-grid";
-    const label = (id) =>
-      escapeText(objects.find((x) => x.id === id)?.label || "—");
-    let details = "";
+    const rows = [];
+    const add = (key, value) =>
+      rows.push(
+        `<span>${escapeText(t(key))}</span><strong>${
+          escapeText(value)
+        }</strong>`,
+      );
+    const value = (number) =>
+      Number.isFinite(number) ? formatNumber(number, 2) : t("Unavailable");
+    const label = (id) => objects.find((item) => item.id === id)?.label || "—";
+    add("Label", o.label);
+    add("Type", t(o.type));
     if (o.type === "point") {
-      details = `<span>x</span><strong>${
-        formatNumber(o.x / unitsPerGrid, 2)
-      }</strong><span>y</span><strong>${
-        formatNumber(displayY(o.y) / unitsPerGrid, 2)
-      }</strong><span>${t("Constraint")}</span><strong>${
-        escapeText(t(o.dependency?.type || "free"))
-      }</strong><span>${t("Fixed")}</span><strong>${
-        t(o.fixed ? "Yes" : "No")
-      }</strong>`;
+      add("x", value(o.x / unitsPerGrid));
+      add("y", value(displayY(o.y) / unitsPerGrid));
+      add("Constraint", t(o.dependency?.type || "free"));
+      add("Fixed", t(o.fixed ? "Yes" : "No"));
+      add("Valid", t(o.invalid ? "No" : "Yes"));
+    } else if (
+      ["text", "comment", "number", "expression", "image"].includes(o.type)
+    ) {
+      add(
+        "Position",
+        `${value(o.x / unitsPerGrid)}, ${value(displayY(o.y) / unitsPerGrid)}`,
+      );
+      if (["text", "comment"].includes(o.type)) add("Text", o.text);
+      if (o.type === "number") add("Value", formatNumber(o.value));
+      if (o.type === "expression") {
+        add("Expression", displayExpression(o.expression));
+        const result = expressionValues()[o.name];
+        add("Value", value(result));
+      }
+      if (o.type === "image") {
+        add("Size", `${formatNumber(o.width)} × ${formatNumber(o.height)}`);
+      }
     } else if (o.type === "polygon") {
-      details = `<span>${t("Vertices")}</span><strong>${
-        o.points.map(label).join(", ")
-      }</strong>`;
-    } else if (o.type === "number") {
-      details = `<span>${t("Value")}</span><strong>${
-        formatNumber(o.value)
-      }</strong>`;
-    } else if (o.type === "expression") {
-      details = `<span>${t("Expression")}</span><strong>${
-        escapeText(displayExpression(o.expression))
-      }</strong>`;
-    } else if (o.type === "text" || o.type === "comment") {
-      details = `<span>${t("Text")}</span><strong>${
-        escapeText(o.text)
-      }</strong>`;
-    } else if (o.type === "image") {
-      details = `<span>${t("Size")}</span><strong>${
-        escapeText(formatNumber(o.width))
-      } × ${escapeText(formatNumber(o.height))}</strong>`;
-    } else if (o.type === "length") {
-      details = `<span>${t("Object")}</span><strong>${label(o.shape)}</strong>`;
-    } else if (o.type === "area") {
-      details = `<span>${t("Object")}</span><strong>${
-        label(o.polygon)
-      }</strong>`;
+      add("Vertices", o.points.map(label).join(", "));
     } else if (o.type === "angle") {
-      details = `<span>${t("Points")}</span><strong>${
-        [o.a, o.b, o.c].map(label).join(", ")
-      }</strong>`;
-    } else if (o.a != null && o.b != null) {
-      details = `<span>${t("Points")}</span><strong>${label(o.a)}, ${
-        label(o.b)
-      }</strong>`;
+      add("Points", [o.a, o.b, o.c].map(label).join(", "));
+    } else if (o.type === "length") add("Object", label(o.shape));
+    else if (o.type === "area") add("Object", label(o.polygon));
+    else if (o.a != null && o.b != null) {
+      const ids = [o.a, o.b, o.c, o.d].filter((id) => id != null);
+      add("Points", ids.map(label).join(", "));
     }
-    box.innerHTML = `<span>${t("Type")}</span><strong>${
-      escapeText(t(o.type))
-    }</strong>${details}`;
+    if (
+      o.type === "distance" || o.type === "length" || o.type === "area" ||
+      o.type === "angle"
+    ) {
+      const result = expressionValues()[o.name || o.label.replace(/\s/g, "")];
+      add(
+        "Value",
+        value(result) +
+          (o.type === "angle" && Number.isFinite(result) ? "°" : ""),
+      );
+    }
+    if (o.type === "circle" || o.type === "arc") {
+      const a = objects.find((item) => item.id === o.a),
+        b = objects.find((item) => item.id === o.b);
+      if (a && b && !a.invalid && !b.invalid) {
+        add("Radius", value(Math.hypot(b.x - a.x, b.y - a.y) / unitsPerGrid));
+      }
+    }
+    if (
+      [
+        "segment",
+        "vector",
+        "circle",
+        "arc",
+        "ellipse",
+        "ellipsearc",
+        "inverseCurve",
+        "mappedCurve",
+      ].includes(o.type)
+    ) {
+      const length = lengthOf(o);
+      if (length) {
+        add(
+          o.type === "circle" || o.type === "ellipse"
+            ? "Circumference"
+            : "Length",
+          (length.approximate ? "≈" : "") + value(length.value / unitsPerGrid),
+        );
+      }
+    }
+    if (["polygon", "circle", "ellipse"].includes(o.type)) {
+      const area = areaOf(o);
+      if (area) add("Area", value(area.value / (unitsPerGrid * unitsPerGrid)));
+    }
+    const parents = [...new Set(parentIds(o))].map((id) =>
+      objects.find((item) => item.id === id)
+    ).filter((item) => item?.label && !item.hidden).map((item) => item.label);
+    if (parents.length) add("Defined by", parents.join(", "));
+    box.innerHTML = rows.join("");
   }
+  $("#objectSelect").onchange = (event) => {
+    const item = objects.find((o) =>
+      !o.hidden && String(o.id) === event.target.value
+    );
+    selected = item?.id ?? null;
+    hover = null;
+    draw();
+  };
+  function toggleProperties(open) {
+    $("#propertiesPanel").dataset.open = String(open);
+    $("#panelToggle").setAttribute("aria-expanded", String(open));
+  }
+  $("#panelToggle").onclick = () =>
+    toggleProperties($("#propertiesPanel").dataset.open !== "true");
+  $("#panelClose").onclick = () => {
+    toggleProperties(false);
+    $("#panelToggle").focus();
+  };
   function snapPoint(p) {
     const step = gridStep();
     return snap
@@ -4664,11 +4704,6 @@
   }
   const toolbarMenus = [
     {
-      menu: $("#colorMenu"),
-      summary: $("#colorMenuSummary"),
-      panel: $("#colorMenuPanel"),
-    },
-    {
       menu: $("#settingsMenu"),
       summary: $("#settingsMenuSummary"),
       panel: $("#settingsMenuPanel"),
@@ -4719,9 +4754,6 @@
     intersectionsPreview = [];
     hover = null;
     selected = null;
-    $("#drawingName").textContent = name === "Untitled construction"
-      ? t(name)
-      : name;
     buttons();
     draw();
   }
@@ -4735,9 +4767,6 @@
     intersectionsPreview = [];
     lastTransform = null;
     name = "Untitled construction";
-    $("#drawingName").textContent = name === "Untitled construction"
-      ? t(name)
-      : name;
     draw();
     setStatus("New drawing");
   };
@@ -4987,9 +5016,6 @@
         pending = [];
         intersectionsPreview = [];
         name = doc.name || "Imported construction";
-        $("#drawingName").textContent = name === "Untitled construction"
-          ? t(name)
-          : name;
         selected = null;
         draw();
       } catch (err) {
@@ -5005,9 +5031,6 @@
           history,
           future,
         } = previous);
-        $("#drawingName").textContent = name === "Untitled construction"
-          ? t(name)
-          : name;
         buttons();
         draw();
         throw err;
@@ -5209,9 +5232,6 @@
     const n = prompt("Drawing name", name);
     if (n?.trim()) {
       name = n.trim();
-      $("#drawingName").textContent = name === "Untitled construction"
-        ? t(name)
-        : name;
       setStatus("Drawing renamed");
     }
   };
@@ -5322,9 +5342,6 @@
       }
     }
     $("#activeToolLabel").textContent = toolLabel(tool);
-    $("#drawingName").textContent = name === "Untitled construction"
-      ? t(name)
-      : name;
     $("#axisLabels").textContent = t(
       "Axis numbers: " + (showAxisLabels ? "on" : "off"),
     );
