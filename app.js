@@ -868,15 +868,26 @@
     ctx.scale(1 / zoom, 1 / zoom);
     ctx.font = "11px DM Sans, sans-serif";
     ctx.fillStyle = "#53666c";
-    ctx.fillText(o.label, 8, -8);
+    if (o.label) ctx.fillText(o.label, 8, -8);
     ctx.restore();
   }
+  let unnamedPointNumbers = new Map();
   function objectName(o) {
+    if (o.type === "point" && !o.label) {
+      const number = unnamedPointNumbers.get(o.id);
+      return t("Unnamed point") + (number ? " " + number : "");
+    }
     return o.lineName || o.label;
   }
   let objectSelectorSignature = "";
   function renderList() {
     const visible = objects.filter((o) => !o.hidden);
+    unnamedPointNumbers = new Map();
+    for (const item of visible) {
+      if (item.type === "point" && !item.label) {
+        unnamedPointNumbers.set(item.id, unnamedPointNumbers.size + 1);
+      }
+    }
     const o = visible.find((item) => item.id === selected);
     updatePointForm(o);
     updateValueForm(o);
@@ -888,7 +899,7 @@
     const select = $("#objectSelect");
     const signature = JSON.stringify([
       language,
-      visible.map((item) => [item.id, item.label, item.lineName, item.type]),
+      visible.map((item) => [item.id, objectName(item), item.type]),
     ]);
     if (signature !== objectSelectorSignature) {
       select.innerHTML =
@@ -999,9 +1010,7 @@
     }
     const parents = [...new Set(parentIds(o))].map((id) =>
       objects.find((item) => item.id === id)
-    ).filter((item) => item?.label && !item.hidden).map((item) =>
-      objectName(item)
-    );
+    ).filter((item) => item && !item.hidden).map((item) => objectName(item));
     if (parents.length) add("Defined by", parents.join(", "));
     box.innerHTML = rows.join("");
   }
@@ -1041,11 +1050,22 @@
       if (!used.has(label.toLowerCase())) return label;
     }
   }
-  function addPoint(p, dependency = null) {
+  function nextLineName() {
+    const used = new Set(
+      objects.filter((o) => !o.hidden || o.retainedForDependencies).map((o) =>
+        o.lineName
+      ).filter(Boolean),
+    );
+    for (let n = 0;; n++) {
+      const name = "g" + (n ? n : "");
+      if (!used.has(name)) return name;
+    }
+  }
+  function addPoint(p, dependency = null, named = true) {
     objects.push({
       id: newId(),
       type: "point",
-      label: nextPointLabel(),
+      label: named ? nextPointLabel() : "",
       x: p.x,
       y: p.y,
       ...(dependency ? { dependency } : {}),
@@ -2302,7 +2322,8 @@
   function expressionVariableNames(object) {
     if (
       object.type === "point" &&
-      (!object.hidden || object.retainedForDependencies)
+      (!object.hidden || object.retainedForDependencies) &&
+      /^[A-Za-z_][A-Za-z_0-9]*$/.test(object.label)
     ) {
       return [object.label + "_x", object.label + "_y"];
     }
@@ -4238,7 +4259,7 @@
     let pt = nearest(p) || (snap && nearest(snapPoint(p)));
     if (!pt) {
       saveHistory();
-      addPoint(snapPoint(p));
+      addPoint(snapPoint(p), null, tool !== "line");
       pt = objects[objects.length - 1];
     }
     pending.push(pt);
@@ -4272,6 +4293,7 @@
             }`,
             a: pending[0].id,
             b: pending[1].id,
+            ...(tool === "line" ? { lineName: nextLineName() } : {}),
           });
         }
       }

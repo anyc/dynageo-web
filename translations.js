@@ -7,6 +7,7 @@ const DynaTranslations = {
     "Object properties": "Objekteigenschaften",
     "Close properties": "Eigenschaften schließen",
     "Select an object": "Objekt auswählen",
+    "Unnamed point": "Unbenannter Punkt",
     "Rename drawing": "Zeichnung umbenennen",
     "Label": "Bezeichnung",
     "Name": "Name",
