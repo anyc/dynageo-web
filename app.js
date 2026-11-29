@@ -5219,6 +5219,10 @@
         : "A fixed point cannot be dragged.",
     );
   }
+  for (const selector of ["#pointX", "#pointY"]) {
+    const input = $(selector);
+    input.onfocus = input.onclick = () => input.select();
+  }
   for (const selector of ["#pointX", "#pointY", "#pointFixed"]) {
     $(selector).oninput = () => {
       pointFormDirty = true;
