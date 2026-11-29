@@ -346,9 +346,26 @@
     ctx.lineTo(0, bottom);
     ctx.stroke();
     if (showAxisLabels) {
-      const labelStep = step * Math.max(1, Math.ceil(30 / (step * zoom)));
       ctx.fillStyle = "#687d83";
       ctx.font = "11px DM Sans, sans-serif";
+      const axisNumber = (value) =>
+        String(Number((value / unitsPerGrid).toFixed(8)));
+      let labelStep = step;
+      if (top <= 0 && bottom >= 0) {
+        for (;;) {
+          let widest = 0;
+          for (
+            let x = Math.ceil(left / labelStep) * labelStep;
+            x <= right;
+            x += labelStep
+          ) {
+            widest = Math.max(widest, ctx.measureText(axisNumber(x)).width);
+          }
+          if (labelStep * zoom >= widest + 8) break;
+          labelStep *= 2;
+        }
+      }
+      labelStep = Math.max(labelStep, step * Math.ceil(20 / (step * zoom)));
       if (top <= 0 && bottom >= 0) {
         for (
           let x = Math.ceil(left / labelStep) * labelStep;
@@ -359,7 +376,7 @@
           ctx.translate(x, 0);
           ctx.scale(1 / zoom, 1 / zoom);
           ctx.fillText(
-            String(x === 0 ? 0 : x / unitsPerGrid),
+            axisNumber(x),
             4,
             bottom * zoom < 18 ? -5 : 14,
           );
@@ -376,7 +393,7 @@
           ctx.save();
           ctx.translate(0, y);
           ctx.scale(1 / zoom, 1 / zoom);
-          const label = String(-y / unitsPerGrid);
+          const label = axisNumber(-y);
           ctx.fillText(
             label,
             right * zoom < 45 ? -ctx.measureText(label).width - 5 : 5,
