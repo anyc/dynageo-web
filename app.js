@@ -5231,11 +5231,6 @@
       $("#nameInput").value = o.type === "point" ? o.label : o.lineName || "";
     }
     $("#nameInput").required = o.type === "point";
-    $("#nameHelp").textContent = t(
-      o.type === "point"
-        ? "Point names must start with a letter or underscore and contain only letters, numbers, or underscores."
-        : "Leave empty to hide the name on the drawing.",
-    );
   }
   $("#nameInput").onfocus = $("#nameInput").onclick = () =>
     $("#nameInput").select();

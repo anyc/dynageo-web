@@ -10,6 +10,7 @@ const DynaTranslations = {
     "Rename drawing": "Zeichnung umbenennen",
     "Label": "Bezeichnung",
     "Name": "Name",
+    "Apply name": "Namen übernehmen",
     "Point names must start with a letter or underscore and contain only letters, numbers, or underscores.":
       "Punktnamen müssen mit einem Buchstaben oder Unterstrich beginnen und dürfen nur Buchstaben, Zahlen und Unterstriche enthalten.",
     "Leave empty to hide the name on the drawing.":
