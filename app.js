@@ -845,6 +845,7 @@
   function renderList() {
     const visible = objects.filter((o) => !o.hidden);
     const o = visible.find((item) => item.id === selected);
+    updatePointForm(o);
     const canColor = !!o && o.type !== "image";
     $("#objectColor").disabled = !canColor;
     $("#objectColor").value = canColor ? colorFor(o) : "#000000";
@@ -885,10 +886,7 @@
     add("Label", o.label);
     add("Type", t(o.type));
     if (o.type === "point") {
-      add("x", value(o.x / unitsPerGrid));
-      add("y", value(displayY(o.y) / unitsPerGrid));
       add("Constraint", t(o.dependency?.type || "free"));
-      add("Fixed", t(o.fixed ? "Yes" : "No"));
       add("Valid", t(o.invalid ? "No" : "Yes"));
     } else if (
       ["text", "comment", "number", "expression", "image"].includes(o.type)
@@ -5162,54 +5160,60 @@
     setStatus("Grid snapping " + (snap ? "on" : "off"));
     draw();
   };
-  let pointSettingsId = null;
-  function showPointSettings(o) {
-    pointSettingsId = o.id;
-    $("#pointDescription").textContent = t("Point") + " " + o.label;
-    $("#pointX").value = formatNumber(o.x / unitsPerGrid);
-    $("#pointY").value = formatNumber(displayY(o.y) / unitsPerGrid);
-    $("#pointFixed").checked = !!o.fixed;
-    const dependent = !!o.dependency;
+  let pointFormId = null, pointFormDirty = false;
+  function updatePointForm(o) {
+    const point = o?.type === "point" ? o : null;
+    $("#pointForm").hidden = !point;
+    if (!point) {
+      pointFormId = null;
+      pointFormDirty = false;
+      return;
+    }
+    if (pointFormId !== point.id) {
+      pointFormId = point.id;
+      pointFormDirty = false;
+    }
+    if (!pointFormDirty) {
+      $("#pointX").value = formatNumber(point.x / unitsPerGrid);
+      $("#pointY").value = formatNumber(displayY(point.y) / unitsPerGrid);
+      $("#pointFixed").checked = !!point.fixed;
+    }
+    const dependent = !!point.dependency;
     $("#pointX").disabled = dependent;
     $("#pointY").disabled = dependent;
     $("#pointFixed").disabled = dependent;
-    $("#pointRelease").hidden = o.dependency?.type !== "onshape";
+    $("#pointApply").disabled = dependent;
+    $("#pointRelease").hidden = point.dependency?.type !== "onshape";
     $("#pointConstraint").textContent = t(
-      o.dependency?.type === "onshape"
+      point.dependency?.type === "onshape"
         ? "This point follows an object. Release it to edit its coordinates."
         : dependent
         ? "This point is determined by its construction and cannot be edited directly."
         : "A fixed point cannot be dragged.",
     );
   }
-  $("#pointOptions").onclick = () => {
-    const o = objects.find((x) =>
-      x.id === selected && x.type === "point" && !x.hidden
-    );
-    if (!o) {
-      setStatus("Select a point first");
-      return;
-    }
-    showPointSettings(o);
-    $("#pointDialog").showModal();
-  };
-  $("#pointCancel").onclick = () => $("#pointDialog").close();
+  for (const selector of ["#pointX", "#pointY", "#pointFixed"]) {
+    $(selector).oninput = () => {
+      pointFormDirty = true;
+    };
+  }
   $("#pointRelease").onclick = () => {
-    const o = objects.find((x) => x.id === pointSettingsId);
+    const o = objects.find((x) =>
+      x.id === selected && x.id === pointFormId && !x.hidden
+    );
     if (o?.dependency?.type !== "onshape") return;
     saveHistory();
     delete o.dependency;
+    pointFormDirty = false;
     draw();
-    showPointSettings(o);
     setStatus("Point released from object");
   };
   $("#pointForm").onsubmit = (event) => {
     event.preventDefault();
-    const o = objects.find((x) => x.id === pointSettingsId);
-    if (!o || o.dependency) {
-      $("#pointDialog").close();
-      return;
-    }
+    const o = objects.find((x) =>
+      x.id === selected && x.id === pointFormId && !x.hidden
+    );
+    if (!o || o.dependency) return;
     const xText = $("#pointX").value.trim(), yText = $("#pointY").value.trim();
     const x = parseNumber(xText) * unitsPerGrid,
       y = parseNumber(yText) * unitsPerGrid,
@@ -5223,10 +5227,10 @@
       o.x = x;
       o.y = y === 0 ? 0 : -y;
       o.fixed = fixed;
-      draw();
       setStatus("Point updated");
     }
-    $("#pointDialog").close();
+    pointFormDirty = false;
+    draw();
   };
   $("#rename").onclick = () => {
     const n = prompt("Drawing name", name);
@@ -5350,13 +5354,13 @@
     renderFavorites();
     setStatus(lastStatus);
     draw();
-    if ($("#pointDialog").open) {
-      const point = objects.find((o) => o.id === pointSettingsId);
-      if (point) showPointSettings(point);
-    }
   }
   $("#language").onchange = (event) => {
+    const pendingX = pointFormDirty ? parseNumber($("#pointX").value) : NaN;
+    const pendingY = pointFormDirty ? parseNumber($("#pointY").value) : NaN;
     language = DynaTranslations[event.target.value] ? event.target.value : "en";
+    if (Number.isFinite(pendingX)) $("#pointX").value = formatNumber(pendingX);
+    if (Number.isFinite(pendingY)) $("#pointY").value = formatNumber(pendingY);
     try {
       localStorage.setItem(languageKey, language);
     } catch {}

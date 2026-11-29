@@ -101,7 +101,6 @@
     <div class="actions" id="actions">
       <button id="undo" title="Undo">↶</button><button id="redo" title="Redo">↷</button><i></i>
       <button id="panelToggle" type="button" aria-controls="propertiesPanel" aria-expanded="false" data-i18n="Properties">Properties</button>
-      <button id="pointOptions" title="Edit selected point" data-i18n="Point settings">Point settings</button>
       <details id="settingsMenu" class="toolbar-menu">
         <summary id="settingsMenuSummary" class="toolbar-menu-summary"><span data-i18n="Settings">Settings</span><span aria-hidden="true">▾</span></summary>
         <div id="settingsMenuPanel" class="toolbar-menu-panel">
@@ -124,6 +123,12 @@
     <div class="properties-head"><h1 data-i18n="Properties">Properties</h1><button id="panelClose" type="button" aria-label="Close properties">×</button></div>
     <div class="object-picker"><label for="objectSelect" data-i18n="Object">Object</label><select id="objectSelect"><option value="" data-i18n="Select an object">Select an object</option></select></div>
     <div class="inspector"><div id="inspectContent" class="inspect-empty">Select an object to see its details.</div>
+      <form id="pointForm" class="point-form" hidden>
+        <div class="point-coordinates"><label><span data-i18n="X coordinate">X coordinate</span><input id="pointX" type="text" inputmode="decimal" required></label><label><span data-i18n="Y coordinate">Y coordinate</span><input id="pointY" type="text" inputmode="decimal" required></label></div>
+        <label class="point-fixed"><input id="pointFixed" type="checkbox"><span data-i18n="Fix point in place">Fix point in place</span></label>
+        <p id="pointConstraint"></p>
+        <div class="point-actions"><button id="pointRelease" type="button" data-i18n="Release from object">Release from object</button><button id="pointApply" type="submit" data-i18n="Apply">Apply</button></div>
+      </form>
       <div class="property-color"><label class="color-control"><span data-i18n="Color">Color</span><input id="objectColor" type="color" value="#000000" disabled></label><button id="resetColor" type="button" title="Restore the selected object’s default color" disabled data-i18n="Reset color">Reset color</button></div>
     </div>
     <div class="sidebar-foot"><span class="status-dot"></span><span id="status">Ready</span><span class="coordinates" id="coords">x: — &nbsp; y: —</span></div></aside></main>
@@ -132,16 +137,6 @@
     <p id="deleteDialogDescription"></p>
     <p data-i18n="Keeping dependents retains the object internally so their constructions keep working.">Keeping dependents retains the object internally so their constructions keep working.</p>
     <div class="dialog-actions"><button id="deleteCancel" type="button" data-i18n="Cancel">Cancel</button><button id="deleteOnly" type="button" data-i18n="Delete only this object">Delete only this object</button><button id="deleteAll" type="button" class="primary" data-i18n="Delete with dependents">Delete with dependents</button></div>
-  </dialog>
-  <dialog id="pointDialog" aria-labelledby="pointDialogTitle">
-    <form id="pointForm">
-      <h2 id="pointDialogTitle" data-i18n="Point settings">Point settings</h2>
-      <p id="pointDescription"></p>
-      <div class="point-coordinates"><label><span data-i18n="X coordinate">X coordinate</span> <input id="pointX" type="text" inputmode="decimal" required></label><label><span data-i18n="Y coordinate">Y coordinate</span> <input id="pointY" type="text" inputmode="decimal" required></label></div>
-      <label class="point-fixed"><input id="pointFixed" type="checkbox"> <span data-i18n="Fix point in place">Fix point in place</span></label>
-      <p id="pointConstraint"></p>
-      <div class="dialog-actions"><button id="pointRelease" type="button" data-i18n="Release from object">Release from object</button><button id="pointCancel" type="button" data-i18n="Cancel">Cancel</button><button type="submit" class="primary" data-i18n="Apply">Apply</button></div>
-    </form>
   </dialog>
   <script src="translations.js"></script>
   <script src="geometry.js"></script>
