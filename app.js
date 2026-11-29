@@ -846,6 +846,7 @@
     const visible = objects.filter((o) => !o.hidden);
     const o = visible.find((item) => item.id === selected);
     updatePointForm(o);
+    updateValueForm(o);
     const canColor = !!o && o.type !== "image";
     $("#objectColor").disabled = !canColor;
     $("#objectColor").value = canColor ? colorFor(o) : "#000000";
@@ -3281,29 +3282,12 @@
           decimalSeparator() === "," ? "1;0;0;1;0;0" : "1,0,0,1,0,0",
         );
         if (raw === null) return;
-        const fields = raw.split(
-          decimalSeparator() === "," && raw.includes(";") ? ";" : ",",
-        ).map((x) => x.trim());
-        const values = fields.map(parseNumber);
-        if (
-          values.length !== 6 || fields.some((x) => !x) ||
-          values.some((x) => !Number.isFinite(x)) ||
-          values[0] * values[3] - values[1] * values[2] === 0
-        ) {
+        const matrix = parseMatrix(raw);
+        if (!matrix) {
           setStatus("Enter six numbers and an invertible matrix");
           return;
         }
-        spec = {
-          kind: "affine",
-          matrix: [
-            values[0],
-            -values[1],
-            -values[2],
-            values[3],
-            values[4] * unitsPerGrid,
-            -values[5] * unitsPerGrid,
-          ],
-        };
+        spec = { kind: "affine", matrix };
       }
       if (!spec) {
         setStatus("No previous transformation");
@@ -5187,6 +5171,282 @@
     setStatus("Grid snapping " + (snap ? "on" : "off"));
     draw();
   };
+  let valueFormId = null, valueFormKind = null, valueFormDirty = false;
+  function editableValue(o) {
+    if (!o) return null;
+    if (o.type === "number") {
+      return { kind: "number", label: "Value", value: o.value };
+    }
+    if (o.type === "expression") {
+      return { kind: "expression", label: "Expression", value: o.expression };
+    }
+    if (o.type === "circle" && !o.inverseDomain && !o.mappedDomain) {
+      const d = objects.find((p) => p.id === o.b)?.dependency;
+      if (d?.type === "offset" && d.center === o.a) {
+        return {
+          kind: "radius",
+          label: "Radius",
+          value: d.radius / unitsPerGrid,
+          targets: [d],
+        };
+      }
+    }
+    if (o.type === "segment" || o.type === "point") {
+      const d = o.type === "point"
+        ? o.dependency
+        : objects.find((p) => p.id === o.b)?.dependency;
+      if (
+        d?.type === "fixedlength" &&
+        (o.type === "point" || d.points?.[0] === o.a)
+      ) {
+        return {
+          kind: "length",
+          label: "Length",
+          value: d.length / unitsPerGrid,
+          targets: [d],
+        };
+      }
+    }
+    if (o.type === "polygon" && o.points?.length >= 3) {
+      const vertices = o.points.slice(2).map((id) =>
+        objects.find((p) => p.id === id)
+      );
+      if (
+        vertices.every((p, i) =>
+          p?.dependency?.type === "regular" && p.dependency.a === o.points[0] &&
+          p.dependency.b === o.points[1] && p.dependency.index === i + 2 &&
+          p.dependency.count === o.points.length
+        )
+      ) {
+        return {
+          kind: "sides",
+          label: "Number of sides",
+          value: o.points.length,
+        };
+      }
+    }
+    let targets = [];
+    if (o.mappedDomain) targets = [o.mappedDomain.spec];
+    else if (o.type === "point" && o.dependency?.type === "transform") {
+      targets = [o.dependency];
+    } else if (o.sourceObject) {
+      const ids = o.type === "polygon"
+        ? o.points
+        : [o.a, o.b, o.c, o.d].filter((id) => id != null);
+      targets = ids.map((id) => objects.find((p) => p.id === id)?.dependency);
+      if (!targets.length || targets.some((d) => d?.type !== "transform")) {
+        targets = [];
+      }
+    }
+    const spec = targets[0];
+    if (
+      !spec || !["rotate", "dilate", "affine"].includes(spec.kind) ||
+      targets.some((d) => d.kind !== spec.kind)
+    ) return null;
+    if (spec.kind === "affine") {
+      return {
+        kind: "affine",
+        label: "Affine matrix",
+        value: spec.matrix,
+        targets,
+      };
+    }
+    return {
+      kind: spec.kind,
+      label: spec.kind === "rotate"
+        ? "Rotation angle in degrees (clockwise)"
+        : "Scale factor",
+      value: spec.value,
+      targets,
+    };
+  }
+  function displayMatrix(matrix) {
+    const values = [
+      matrix[0],
+      -matrix[1],
+      -matrix[2],
+      matrix[3],
+      matrix[4] / unitsPerGrid,
+      -matrix[5] / unitsPerGrid,
+    ];
+    return values.map((n) => formatNumber(n === 0 ? 0 : n)).join(
+      decimalSeparator() === "," ? "; " : ", ",
+    );
+  }
+  function parseMatrix(raw) {
+    const parts = raw.split(
+      decimalSeparator() === "," && raw.includes(";") ? ";" : ",",
+    ).map((s) => s.trim());
+    const values = parts.map(parseNumber);
+    if (
+      parts.length !== 6 || parts.some((s) => !s) ||
+      values.some((n) => !Number.isFinite(n)) ||
+      values[0] * values[3] - values[1] * values[2] === 0
+    ) return null;
+    return [
+      values[0],
+      -values[1],
+      -values[2],
+      values[3],
+      values[4] * unitsPerGrid,
+      -values[5] * unitsPerGrid,
+    ];
+  }
+  function displayEditableValue(info) {
+    if (info.kind === "expression") return displayExpression(info.value);
+    if (info.kind === "affine") return displayMatrix(info.value);
+    return formatNumber(info.value);
+  }
+  function updateValueForm(o) {
+    const info = editableValue(o);
+    $("#valueForm").hidden = !info;
+    if (!info) {
+      valueFormId = null;
+      valueFormKind = null;
+      valueFormDirty = false;
+      return;
+    }
+    if (valueFormId !== o.id || valueFormKind !== info.kind) {
+      valueFormId = o.id;
+      valueFormKind = info.kind;
+      valueFormDirty = false;
+    }
+    $("#valueLabel").textContent = t(info.label);
+    $("#valueInput").inputMode = ["expression", "affine"].includes(info.kind)
+      ? "text"
+      : "decimal";
+    $("#valueHelp").textContent = info.kind === "affine"
+      ? t(
+        decimalSeparator() === ","
+          ? "Separate matrix entries with semicolons."
+          : "Separate matrix entries with commas.",
+      )
+      : "";
+    if (!valueFormDirty) $("#valueInput").value = displayEditableValue(info);
+  }
+  $("#valueInput").onfocus = $("#valueInput").onclick = () =>
+    $("#valueInput").select();
+  $("#valueInput").oninput = () => {
+    valueFormDirty = true;
+  };
+  $("#valueForm").onsubmit = (event) => {
+    event.preventDefault();
+    const o = objects.find((item) =>
+      item.id === selected && item.id === valueFormId && !item.hidden
+    );
+    const info = editableValue(o);
+    if (!info || info.kind !== valueFormKind) return;
+    const raw = $("#valueInput").value.trim();
+    if (!raw) {
+      setStatus("Enter a valid number");
+      return;
+    }
+    let next;
+    if (info.kind === "expression") {
+      next = parseExpression(raw);
+      try {
+        DynaExpressions.evaluate(next, expressionValues(o.id));
+      } catch (error) {
+        setStatus(error.message);
+        return;
+      }
+    } else if (info.kind === "affine") {
+      next = parseMatrix(raw);
+      if (!next) {
+        setStatus("Enter six numbers and an invertible matrix");
+        return;
+      }
+    } else {
+      next = parseNumber(raw);
+      if (!Number.isFinite(next)) {
+        setStatus("Enter a valid number");
+        return;
+      }
+      if (info.kind === "radius" && next <= 0) {
+        setStatus("Radius must be positive");
+        return;
+      }
+      if (info.kind === "length" && next <= 0) {
+        setStatus("Length must be positive");
+        return;
+      }
+      if (info.kind === "dilate" && next === 0) {
+        setStatus("Enter a valid nonzero scale or angle");
+        return;
+      }
+      if (
+        info.kind === "sides" &&
+        (!Number.isInteger(next) || next < 3 || next > 100)
+      ) {
+        setStatus("Enter an integer from 3 to 100");
+        return;
+      }
+    }
+    if (info.kind === "sides" && next < o.points.length) {
+      const removed = new Set(o.points.slice(next));
+      if (
+        objects.some((item) =>
+          item.id !== o.id && !removed.has(item.id) &&
+          deletionParents(item).some((id) => removed.has(id))
+        )
+      ) {
+        setStatus("Cannot remove vertices used by other objects");
+        return;
+      }
+    }
+    if (JSON.stringify(info.value) === JSON.stringify(next)) {
+      valueFormDirty = false;
+      draw();
+      return;
+    }
+    saveHistory();
+    if (info.kind === "number") o.value = next;
+    else if (info.kind === "expression") o.expression = next;
+    else if (info.kind === "sides") {
+      const removed = new Set(o.points.slice(next));
+      if (removed.size) {
+        objects = objects.filter((item) => !removed.has(item.id));
+        o.points = o.points.slice(0, next);
+      }
+      for (const id of o.points.slice(2)) {
+        objects.find((item) => item.id === id).dependency.count = next;
+      }
+      while (o.points.length < next) {
+        const point = {
+          id: newId(),
+          type: "point",
+          hidden: false,
+          label: nextPointLabel(),
+          x: 0,
+          y: 0,
+          dependency: {
+            type: "regular",
+            a: o.points[0],
+            b: o.points[1],
+            count: next,
+            index: o.points.length,
+          },
+        };
+        objects.push(point);
+        o.points.push(point.id);
+      }
+    } else if (info.kind === "radius" || info.kind === "length") {
+      for (const target of info.targets) {
+        target[info.kind] = next * unitsPerGrid;
+      }
+    } else {
+      const targets = o.mappedDomain
+        ? [o.mappedDomain.spec = { ...o.mappedDomain.spec }]
+        : info.targets;
+      for (const target of targets) {
+        if (info.kind === "affine") target.matrix = next.slice();
+        else target.value = next;
+      }
+    }
+    valueFormDirty = false;
+    draw();
+    setStatus("Value updated");
+  };
   let pointFormId = null, pointFormDirty = false;
   function updatePointForm(o) {
     const point = o?.type === "point" ? o : null;
@@ -5387,9 +5647,30 @@
     draw();
   }
   $("#language").onchange = (event) => {
+    const pendingValue = valueFormDirty ? $("#valueInput").value : null;
+    const pendingInfo = valueFormDirty
+      ? editableValue(objects.find((o) => o.id === valueFormId))
+      : null;
+    const parsedValue = pendingInfo?.kind === "affine"
+      ? parseMatrix(pendingValue)
+      : pendingInfo?.kind === "expression"
+      ? parseExpression(pendingValue)
+      : pendingInfo
+      ? parseNumber(pendingValue)
+      : null;
     const pendingX = pointFormDirty ? parseNumber($("#pointX").value) : NaN;
     const pendingY = pointFormDirty ? parseNumber($("#pointY").value) : NaN;
     language = DynaTranslations[event.target.value] ? event.target.value : "en";
+    if (
+      pendingInfo &&
+      (typeof parsedValue === "string" || Array.isArray(parsedValue) ||
+        Number.isFinite(parsedValue))
+    ) {
+      $("#valueInput").value = displayEditableValue({
+        ...pendingInfo,
+        value: parsedValue,
+      });
+    }
     if (Number.isFinite(pendingX)) $("#pointX").value = formatNumber(pendingX);
     if (Number.isFinite(pendingY)) $("#pointY").value = formatNumber(pendingY);
     try {

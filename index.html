@@ -128,6 +128,12 @@
         <p id="pointConstraint"></p>
         <div class="point-actions"><button id="pointRelease" type="button" data-i18n="Release from object">Release from object</button><button id="pointApply" type="submit" data-i18n="Apply">Apply</button></div>
       </form>
+      <form id="valueForm" class="value-form" hidden>
+        <label for="valueInput" id="valueLabel"></label>
+        <input id="valueInput" type="text" required>
+        <p id="valueHelp"></p>
+        <button type="submit" data-i18n="Apply">Apply</button>
+      </form>
       <div class="property-color"><label class="color-control"><span data-i18n="Color">Color</span><input id="objectColor" type="color" value="#000000" disabled></label><button id="resetColor" type="button" title="Restore the selected object’s default color" disabled data-i18n="Reset color">Reset color</button></div>
     </div>
     <div class="sidebar-foot"><span class="status-dot"></span><span id="status">Ready</span><span class="coordinates" id="coords">x: — &nbsp; y: —</span></div></aside></main>

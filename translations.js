@@ -11,6 +11,14 @@ const DynaTranslations = {
     "Label": "Bezeichnung",
     "Position": "Position",
     "Radius": "Radius",
+    "Affine matrix": "Affine Matrix",
+    "Separate matrix entries with semicolons.":
+      "Matrixeinträge durch Semikolons trennen.",
+    "Separate matrix entries with commas.":
+      "Matrixeinträge durch Kommas trennen.",
+    "Cannot remove vertices used by other objects":
+      "Eckpunkte, die von anderen Objekten verwendet werden, können nicht entfernt werden",
+    "Value updated": "Wert geändert",
     "Area": "Fläche",
     "Circumference": "Umfang",
     "Defined by": "Definiert durch",
