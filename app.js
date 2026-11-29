@@ -76,7 +76,6 @@
     return value;
   }
   const prompt = (message, ...args) => globalThis.prompt(t(message), ...args);
-  const confirm = (message) => globalThis.confirm(t(message));
   const unitsPerGrid = 40;
   let objects = [],
     tool = "select",
@@ -252,7 +251,8 @@
     for (const o of objects) {
       if (o.id === until) break;
       if (
-        o.type === "point" && !o.hidden && !o.invalid &&
+        o.type === "point" && (!o.hidden || o.retainedForDependencies) &&
+        !o.invalid &&
         /^[A-Za-z_][A-Za-z_0-9]*$/.test(o.label)
       ) {
         vars[o.label + "_x"] = o.x / unitsPerGrid;
@@ -453,7 +453,7 @@
     }
     for (const o of objects) if (o.type !== "point" && !o.hidden) drawShape(o);
     for (const o of objects) {
-      if (o.type === "distance") {
+      if (o.type === "distance" && !o.hidden) {
         const a = objects.find((p) => p.id === o.a),
           b = objects.find((p) => p.id === o.b);
         if (a && b && !a.invalid && !b.invalid) {
@@ -472,7 +472,7 @@
       }
     }
     for (const o of objects) {
-      if (o.type === "length") {
+      if (o.type === "length" && !o.hidden) {
         const length = lengthOf(objects.find((p) => p.id === o.shape));
         if (!length) continue;
         ctx.save();
@@ -490,7 +490,7 @@
       }
     }
     for (const o of objects) {
-      if (o.type === "image") {
+      if (o.type === "image" && !o.hidden) {
         let image = imageCache.get(o.data);
         if (!image) {
           image = new Image();
@@ -504,7 +504,7 @@
       }
     }
     for (const o of objects) {
-      if (o.type === "area") {
+      if (o.type === "area" && !o.hidden) {
         const area = areaOf(objects.find((p) => p.id === o.polygon));
         if (!area) continue;
         ctx.save();
@@ -522,6 +522,7 @@
     }
     for (const o of objects) {
       if (
+        !o.hidden &&
         ["text", "comment", "angle", "number", "expression"].includes(o.type)
       ) {
         ctx.save();
@@ -896,13 +897,23 @@
       ? { x: Math.round(p.x / step) * step, y: Math.round(p.y / step) * step }
       : p;
   }
+  function nextPointLabel() {
+    const used = new Set(
+      objects.filter((o) =>
+        o.type === "point" && (!o.hidden || o.retainedForDependencies)
+      ).map((o) => o.label),
+    );
+    for (let n = 0;; n++) {
+      const label = String.fromCharCode(65 + n % 26) +
+        (n >= 26 ? Math.floor(n / 26) : "");
+      if (!used.has(label)) return label;
+    }
+  }
   function addPoint(p, dependency = null) {
-    const n = objects.filter((o) => o.type === "point" && !o.hidden).length;
     objects.push({
       id: newId(),
       type: "point",
-      label: String.fromCharCode(65 + n % 26) +
-        (n >= 26 ? Math.floor(n / 26) : ""),
+      label: nextPointLabel(),
       x: p.x,
       y: p.y,
       ...(dependency ? { dependency } : {}),
@@ -2033,12 +2044,10 @@
     return true;
   }
   function transformPoint(source, spec, hidden) {
-    const n = objects.filter((o) => o.type === "point" && !o.hidden).length;
     const point = {
       id: newId(),
       type: "point",
-      label: hidden ? "" : String.fromCharCode(65 + n % 26) +
-        (n >= 26 ? Math.floor(n / 26) : ""),
+      label: hidden ? "" : nextPointLabel(),
       hidden,
       x: source.x,
       y: source.y,
@@ -2158,7 +2167,10 @@
     return ids;
   }
   function expressionVariableNames(object) {
-    if (object.type === "point" && !object.hidden) {
+    if (
+      object.type === "point" &&
+      (!object.hidden || object.retainedForDependencies)
+    ) {
       return [object.label + "_x", object.label + "_y"];
     }
     if (["number", "expression"].includes(object.type)) return [object.name];
@@ -2225,7 +2237,8 @@
     }
     return ids;
   }
-  function deleteObject(target) {
+  let deletionTarget = null;
+  function deleteObject(target, mode = null) {
     if (!target) {
       setStatus("Select an object to delete");
       return;
@@ -2248,19 +2261,33 @@
       objects.filter((o) =>
         o.id !== target.id && removed.has(o.id) && !o.hidden
       ).length;
-    if (
-      dependentCount && !confirm(
-        `Delete ${target.label} and ${dependentCount} dependent object${
+    if (dependentCount && !mode) {
+      deletionTarget = target.id;
+      $("#deleteDialogDescription").textContent = language === "de"
+        ? `${target.label} hat ${dependentCount} abhängige Objekte. Wie möchten Sie fortfahren?`
+        : `${target.label} has ${dependentCount} dependent object${
           dependentCount === 1 ? "" : "s"
-        }?`,
-      )
-    ) return;
+        }. How would you like to proceed?`;
+      $("#deleteDialog").showModal();
+      return;
+    }
     saveHistory();
+    if (dependentCount && mode === "only") {
+      target.hidden = true;
+      target.retainedForDependencies = true;
+      selected = null;
+      pending = [];
+      hover = null;
+      intersectionsPreview = [];
+      draw();
+      setStatus("Object removed; dependent constructions remain");
+      return;
+    }
     objects = objects.filter((o) => !removed.has(o.id));
     // Remove internal construction helpers once nothing refers to them.
     do {
       changed = false;
-      const referenced = new Set(objects.flatMap(parentIds));
+      const referenced = new Set(objects.flatMap(deletionParents));
       const unused = objects.filter((o) => o.hidden && !referenced.has(o.id));
       if (unused.length) {
         const unusedIds = new Set(unused.map((o) => o.id));
@@ -2289,6 +2316,17 @@
           : ""
       }`,
     );
+  }
+  $("#deleteCancel").onclick = () => $("#deleteDialog").close();
+  for (
+    const [selector, mode] of [["#deleteOnly", "only"], ["#deleteAll", "all"]]
+  ) {
+    $(selector).onclick = () => {
+      const target = objects.find((o) => o.id === deletionTarget && !o.hidden);
+      $("#deleteDialog").close();
+      deletionTarget = null;
+      if (target) deleteObject(target, mode);
+    };
   }
   function dependsOn(object, id, seen = new Set()) {
     if (!object || seen.has(object.id)) return false;
@@ -3044,16 +3082,14 @@
         return;
       }
       saveHistory();
-      const n = objects.filter((o) => o.type === "point" && !o.hidden).length,
-        q = {
-          id: newId(),
-          type: "point",
-          label: String.fromCharCode(65 + n % 26) +
-            (n >= 26 ? Math.floor(n / 26) : ""),
-          x: 0,
-          y: 0,
-          dependency: { type: "foot", point: source.id, line: line.id },
-        };
+      const q = {
+        id: newId(),
+        type: "point",
+        label: nextPointLabel(),
+        x: 0,
+        y: 0,
+        dependency: { type: "foot", point: source.id, line: line.id },
+      };
       objects.push(q, {
         id: newId(),
         type: "segment",
@@ -3529,11 +3565,7 @@
               index: i,
             },
           };
-          const n = objects.filter((o) =>
-            o.type === "point" && !o.hidden
-          ).length;
-          q.label = String.fromCharCode(65 + n % 26) +
-            (n >= 26 ? Math.floor(n / 26) : "");
+          q.label = nextPointLabel();
           objects.push(q);
           ids.push(q.id);
         }
@@ -3706,9 +3738,7 @@
             length,
           },
         };
-        const n = objects.filter((o) => o.type === "point" && !o.hidden).length;
-        end.label = String.fromCharCode(65 + n % 26) +
-          (n >= 26 ? Math.floor(n / 26) : "");
+        end.label = nextPointLabel();
         objects.push(end, {
           id: newId(),
           type: "segment",
@@ -4642,6 +4672,10 @@
         !Number.isFinite(o.id) || ids.has(o.id) || typeof o.label !== "string"
       ) throw Error("Invalid object");
       ids.add(o.id);
+      if (
+        o.retainedForDependencies !== undefined &&
+        (o.retainedForDependencies !== true || o.hidden !== true)
+      ) throw Error("Invalid object");
       if (
         o.color !== undefined &&
         (typeof o.color !== "string" || !/^#[0-9a-f]{6}$/i.test(o.color))

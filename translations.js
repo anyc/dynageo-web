@@ -13,6 +13,13 @@ const DynaTranslations = {
     "Annotations and values": "Beschriftungen und Werte",
     "Select": "Auswählen",
     "Delete": "Löschen",
+    "Delete object": "Objekt löschen",
+    "Delete only this object": "Nur dieses Objekt löschen",
+    "Delete with dependents": "Mit abhängigen Objekten löschen",
+    "Keeping dependents retains the object internally so their constructions keep working.":
+      "Beim Erhalten der abhängigen Objekte bleibt das Objekt intern erhalten, damit ihre Konstruktionen weiter funktionieren.",
+    "Object removed; dependent constructions remain":
+      "Objekt entfernt; abhängige Konstruktionen bleiben erhalten",
     "Point": "Punkt",
     "Coordinates": "Koordinaten",
     "Point on object": "Punkt auf Objekt",

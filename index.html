@@ -107,6 +107,12 @@
   </nav>
   <main><section class="stage"><canvas id="board" tabindex="0" aria-label="Geometry construction canvas"></canvas><div id="notice" class="notice" role="status" aria-live="polite">Ready</div><div id="hint" class="hint">Select and drag points · Choose a tool to construct</div><div class="zoom"><button id="zoomOut">−</button><span id="zoomText">100%</span><button id="zoomIn">+</button><button id="fit" title="Fit drawing">⌗</button></div></section>
   <aside class="sidebar"><div class="panel-head"><div><span class="eyebrow" data-i18n="DRAWING">DRAWING</span><h1 id="drawingName">Untitled construction</h1></div><button id="rename" title="Rename">✎</button></div><div class="section-title"><span data-i18n="OBJECTS">OBJECTS</span> <span id="objectCount">0</span></div><div id="objectList" class="object-list"><div class="empty">Your construction objects will appear here.</div></div><div class="inspector"><div class="section-title" data-i18n="INSPECTOR">INSPECTOR</div><div id="inspectContent" class="inspect-empty">Select an object to see its details.</div></div><div class="sidebar-foot"><span class="status-dot"></span><span id="status">Ready</span><span class="coordinates" id="coords">x: — &nbsp; y: —</span></div></aside></main>
+  <dialog id="deleteDialog" aria-labelledby="deleteDialogTitle" aria-describedby="deleteDialogDescription">
+    <h2 id="deleteDialogTitle" data-i18n="Delete object">Delete object</h2>
+    <p id="deleteDialogDescription"></p>
+    <p data-i18n="Keeping dependents retains the object internally so their constructions keep working.">Keeping dependents retains the object internally so their constructions keep working.</p>
+    <div class="dialog-actions"><button id="deleteCancel" type="button" data-i18n="Cancel">Cancel</button><button id="deleteOnly" type="button" data-i18n="Delete only this object">Delete only this object</button><button id="deleteAll" type="button" class="primary" data-i18n="Delete with dependents">Delete with dependents</button></div>
+  </dialog>
   <dialog id="pointDialog" aria-labelledby="pointDialogTitle">
     <form id="pointForm">
       <h2 id="pointDialogTitle" data-i18n="Point settings">Point settings</h2>
