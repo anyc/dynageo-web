@@ -710,12 +710,40 @@
     ctx.lineWidth = (hot && o.id !== selected ? 3 : 1.7) / zoom;
     ctx.stroke();
   }
+  function drawLineName(o, a, b) {
+    if (!o.lineName || !["line", "ray", "segment", "vector"].includes(o.type)) {
+      return;
+    }
+    let position;
+    if (o.mappedDomain || o.inverseDomain) position = parametricPosition(o, .5);
+    else {
+      const ends = o.type === "line" || o.type === "ray"
+        ? visibleLine(a, b, o.type === "ray")
+        : [a, b];
+      if (!ends) return;
+      position = {
+        x: (ends[0].x + ends[1].x) / 2,
+        y: (ends[0].y + ends[1].y) / 2,
+      };
+    }
+    if (
+      !position || !Number.isFinite(position.x) || !Number.isFinite(position.y)
+    ) return;
+    ctx.save();
+    ctx.translate(position.x, position.y);
+    ctx.scale(1 / zoom, 1 / zoom);
+    ctx.font = "11px DM Sans, sans-serif";
+    ctx.fillStyle = colorFor(o);
+    ctx.fillText(o.lineName, 8, -8);
+    ctx.restore();
+  }
   function drawShape(o) {
     if (o.mappedDomain) {
       drawParametric(
         o,
         o.id === (typeof hover === "object" ? hover?.id : hover),
       );
+      drawLineName(o);
       return;
     }
     if (o.inverseDomain) {
@@ -723,6 +751,7 @@
         o,
         o.id === (typeof hover === "object" ? hover?.id : hover),
       );
+      drawLineName(o);
       return;
     }
     if (o.type === "ellipse" || o.type === "ellipsearc") {
@@ -816,6 +845,7 @@
       ctx.lineTo(b.x, b.y);
     }
     strokeShape(o, hot);
+    drawLineName(o, a, b);
   }
   function drawPoint(o) {
     if (o.invalid) return;
@@ -841,12 +871,16 @@
     ctx.fillText(o.label, 8, -8);
     ctx.restore();
   }
+  function objectName(o) {
+    return o.lineName || o.label;
+  }
   let objectSelectorSignature = "";
   function renderList() {
     const visible = objects.filter((o) => !o.hidden);
     const o = visible.find((item) => item.id === selected);
     updatePointForm(o);
     updateValueForm(o);
+    updateNameForm(o);
     const canColor = !!o && o.type !== "image";
     $("#objectColor").disabled = !canColor;
     $("#objectColor").value = canColor ? colorFor(o) : "#000000";
@@ -854,15 +888,15 @@
     const select = $("#objectSelect");
     const signature = JSON.stringify([
       language,
-      visible.map((item) => [item.id, item.label, item.type]),
+      visible.map((item) => [item.id, item.label, item.lineName, item.type]),
     ]);
     if (signature !== objectSelectorSignature) {
       select.innerHTML =
         `<option value="">${escapeText(t("Select an object"))}</option>` +
         visible.map((item) =>
-          `<option value="${escapeText(item.id)}">${escapeText(item.label)} · ${
-            escapeText(t(item.type))
-          }</option>`
+          `<option value="${escapeText(item.id)}">${
+            escapeText(objectName(item))
+          } · ${escapeText(t(item.type))}</option>`
         ).join("");
       objectSelectorSignature = signature;
     }
@@ -883,8 +917,11 @@
       );
     const value = (number) =>
       Number.isFinite(number) ? formatNumber(number, 2) : t("Unavailable");
-    const label = (id) => objects.find((item) => item.id === id)?.label || "—";
-    add("Label", o.label);
+    const label = (id) => {
+      const item = objects.find((candidate) => candidate.id === id);
+      return item ? objectName(item) : "—";
+    };
+    add("Label", objectName(o));
     add("Type", t(o.type));
     if (o.type === "point") {
       add("Constraint", t(o.dependency?.type || "free"));
@@ -962,7 +999,9 @@
     }
     const parents = [...new Set(parentIds(o))].map((id) =>
       objects.find((item) => item.id === id)
-    ).filter((item) => item?.label && !item.hidden).map((item) => item.label);
+    ).filter((item) => item?.label && !item.hidden).map((item) =>
+      objectName(item)
+    );
     if (parents.length) add("Defined by", parents.join(", "));
     box.innerHTML = rows.join("");
   }
@@ -994,12 +1033,12 @@
     const used = new Set(
       objects.filter((o) =>
         o.type === "point" && (!o.hidden || o.retainedForDependencies)
-      ).map((o) => o.label),
+      ).map((o) => o.label.toLowerCase()),
     );
     for (let n = 0;; n++) {
       const label = String.fromCharCode(65 + n % 26) +
         (n >= 26 ? Math.floor(n / 26) : "");
-      if (!used.has(label)) return label;
+      if (!used.has(label.toLowerCase())) return label;
     }
   }
   function addPoint(p, dependency = null) {
@@ -2358,8 +2397,10 @@
     if (dependentCount && !mode) {
       deletionTarget = target.id;
       $("#deleteDialogDescription").textContent = language === "de"
-        ? `${target.label} hat ${dependentCount} abhängige Objekte. Wie möchten Sie fortfahren?`
-        : `${target.label} has ${dependentCount} dependent object${
+        ? `${
+          objectName(target)
+        } hat ${dependentCount} abhängige Objekte. Wie möchten Sie fortfahren?`
+        : `${objectName(target)} has ${dependentCount} dependent object${
           dependentCount === 1 ? "" : "s"
         }. How would you like to proceed?`;
       $("#deleteDialog").showModal();
@@ -2402,7 +2443,7 @@
     intersectionsPreview = [];
     draw();
     setStatus(
-      `Deleted ${target.label}${
+      `Deleted ${objectName(target)}${
         dependentCount
           ? ` and ${dependentCount} dependent object${
             dependentCount === 1 ? "" : "s"
@@ -4812,6 +4853,9 @@
         !Number.isFinite(o.id) || ids.has(o.id) || typeof o.label !== "string"
       ) throw Error("Invalid object");
       ids.add(o.id);
+      if (o.lineName !== undefined && typeof o.lineName !== "string") {
+        throw Error("Invalid object");
+      }
       if (
         o.retainedForDependencies !== undefined &&
         (o.retainedForDependencies !== true || o.hidden !== true)
@@ -5168,6 +5212,107 @@
     $("#gridSnap").setAttribute("aria-pressed", String(snap));
     setStatus("Grid snapping " + (snap ? "on" : "off"));
     draw();
+  };
+  let nameFormId = null, nameFormDirty = false;
+  function updateNameForm(o) {
+    const editable = o &&
+      ["point", "line", "ray", "segment", "vector"].includes(o.type);
+    $("#nameForm").hidden = !editable;
+    if (!editable) {
+      nameFormId = null;
+      nameFormDirty = false;
+      return;
+    }
+    if (nameFormId !== o.id) {
+      nameFormId = o.id;
+      nameFormDirty = false;
+    }
+    if (!nameFormDirty) {
+      $("#nameInput").value = o.type === "point" ? o.label : o.lineName || "";
+    }
+    $("#nameInput").required = o.type === "point";
+    $("#nameHelp").textContent = t(
+      o.type === "point"
+        ? "Point names must start with a letter or underscore and contain only letters, numbers, or underscores."
+        : "Leave empty to hide the name on the drawing.",
+    );
+  }
+  $("#nameInput").onfocus = $("#nameInput").onclick = () =>
+    $("#nameInput").select();
+  $("#nameInput").oninput = () => {
+    nameFormDirty = true;
+  };
+  function renamePointExpressions(point, nextName) {
+    const replacements = new Map([
+      [(point.label + "_x").toLowerCase(), nextName + "_x"],
+      [(point.label + "_y").toLowerCase(), nextName + "_y"],
+    ]);
+    for (let index = 0; index < objects.length; index++) {
+      const expression = objects[index];
+      if (expression.type !== "expression") continue;
+      const previous = objects.slice(0, index);
+      expression.expression = expression.expression.replace(
+        /(?:\d+(?:\.\d*)?|\.\d+)(?:e[+-]?\d+)?|[a-zA-Z_][a-zA-Z_0-9]*|[^\s]/gi,
+        (token) => {
+          const key = token.toLowerCase(), replacement = replacements.get(key);
+          if (!replacement) return token;
+          const binding = previous.findLast((item) =>
+            expressionVariableNames(item).some((name) =>
+              name.toLowerCase() === key
+            )
+          );
+          return binding?.id === point.id ? replacement : token;
+        },
+      );
+    }
+  }
+  $("#nameForm").onsubmit = (event) => {
+    event.preventDefault();
+    const o = objects.find((item) =>
+      item.id === selected && item.id === nameFormId && !item.hidden
+    );
+    if (!o || !["point", "line", "ray", "segment", "vector"].includes(o.type)) {
+      return;
+    }
+    const name = $("#nameInput").value.trim();
+    if (o.type === "point") {
+      if (!/^[A-Za-z_][A-Za-z_0-9]*$/.test(name)) {
+        setStatus(
+          "Point names must start with a letter or underscore and contain only letters, numbers, or underscores.",
+        );
+        return;
+      }
+      const variables = new Set([
+        name.toLowerCase() + "_x",
+        name.toLowerCase() + "_y",
+      ]);
+      if (
+        objects.some((item) =>
+          item.id !== o.id &&
+          ((item.type === "point" &&
+            (!item.hidden || item.retainedForDependencies) &&
+            item.label.toLowerCase() === name.toLowerCase()) ||
+            expressionVariableNames(item).some((v) =>
+              variables.has(v.toLowerCase())
+            ))
+        )
+      ) {
+        setStatus("Point name conflicts with an existing name or value");
+        return;
+      }
+      if (name !== o.label) {
+        saveHistory();
+        renamePointExpressions(o, name);
+        o.label = name;
+      }
+    } else if (name !== (o.lineName || "")) {
+      saveHistory();
+      if (name) o.lineName = name;
+      else delete o.lineName;
+    }
+    nameFormDirty = false;
+    draw();
+    setStatus("Name updated");
   };
   let valueFormId = null, valueFormKind = null, valueFormDirty = false;
   function editableValue(o) {

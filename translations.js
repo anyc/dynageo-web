@@ -9,6 +9,14 @@ const DynaTranslations = {
     "Select an object": "Objekt auswählen",
     "Rename drawing": "Zeichnung umbenennen",
     "Label": "Bezeichnung",
+    "Name": "Name",
+    "Point names must start with a letter or underscore and contain only letters, numbers, or underscores.":
+      "Punktnamen müssen mit einem Buchstaben oder Unterstrich beginnen und dürfen nur Buchstaben, Zahlen und Unterstriche enthalten.",
+    "Leave empty to hide the name on the drawing.":
+      "Leer lassen, um den Namen in der Zeichnung auszublenden.",
+    "Name updated": "Name geändert",
+    "Point name conflicts with an existing name or value":
+      "Der Punktname steht mit einem vorhandenen Namen oder Wert in Konflikt",
     "Position": "Position",
     "Radius": "Radius",
     "Affine matrix": "Affine Matrix",

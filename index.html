@@ -122,6 +122,12 @@
     <div class="properties-head"><h1 data-i18n="Properties">Properties</h1><button id="panelClose" type="button" aria-label="Close properties">×</button></div>
     <div class="object-picker"><label for="objectSelect" data-i18n="Object">Object</label><select id="objectSelect"><option value="" data-i18n="Select an object">Select an object</option></select></div>
     <div class="inspector"><div id="inspectContent" class="inspect-empty">Select an object to see its details.</div>
+      <form id="nameForm" class="value-form" hidden>
+        <label for="nameInput" data-i18n="Name">Name</label>
+        <input id="nameInput" type="text" autocomplete="off">
+        <p id="nameHelp"></p>
+        <button type="submit" data-i18n="Apply">Apply</button>
+      </form>
       <form id="pointForm" class="point-form" hidden>
         <div class="point-coordinates"><label><span data-i18n="X coordinate">X coordinate</span><input id="pointX" type="text" inputmode="decimal" required></label><label><span data-i18n="Y coordinate">Y coordinate</span><input id="pointY" type="text" inputmode="decimal" required></label></div>
         <label class="point-fixed"><input id="pointFixed" type="checkbox"><span data-i18n="Fix point in place">Fix point in place</span></label>
