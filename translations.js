@@ -245,7 +245,7 @@ const DynaTranslations = {
     "Expression (for example 2*n1 + sin(pi/2))":
       "Ausdruck (zum Beispiel 2*n1 + sin(pi/2))",
     "Matrix a,b,c,d,tx,ty: x′=a*x+b*y+tx; y′=c*x+d*y+ty":
-      "Matrix a,b,c,d,tx,ty: x′=a*x+b*y+tx; y′=c*x+d*y+ty",
+      "Matrix a;b;c;d;tx;ty: x′=a*x+b*y+tx; y′=c*x+d*y+ty (Semikolon als Trennzeichen)",
     "Rotation angle in degrees (clockwise)":
       "Drehwinkel in Grad (im Uhrzeigersinn)",
     "Scale factor": "Streckfaktor",

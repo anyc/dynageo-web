@@ -76,6 +76,54 @@
     return value;
   }
   const prompt = (message, ...args) => globalThis.prompt(t(message), ...args);
+  // Intl supplies the locale's decimal separator and formatting rules. We avoid
+  // grouping in editable numbers so separators cannot be mistaken for decimals.
+  const numberFormatters = new Map();
+  function numberFormatter(decimals = null, scientific = false) {
+    const key = `${language}:${decimals}:${scientific}`;
+    if (!numberFormatters.has(key)) {
+      const options = { useGrouping: false, numberingSystem: "latn" };
+      if (decimals === null) options.maximumSignificantDigits = 17;
+      else {options.minimumFractionDigits =
+          options.maximumFractionDigits =
+            decimals;}
+      if (scientific) options.notation = "scientific";
+      numberFormatters.set(key, new Intl.NumberFormat(language, options));
+    }
+    return numberFormatters.get(key);
+  }
+  function decimalSeparator() {
+    return numberFormatter(1).formatToParts(1.1).find((part) =>
+      part.type === "decimal"
+    ).value;
+  }
+  function formatNumber(value, decimals = null) {
+    const magnitude = Math.abs(value);
+    const scientific = decimals === null && magnitude !== 0 &&
+      (magnitude < 1e-6 || magnitude >= 1e21);
+    return numberFormatter(decimals, scientific).format(value);
+  }
+  function parseNumber(value) {
+    const text = String(value).trim();
+    const separator = decimalSeparator();
+    const normalized = separator === "." ? text : text.replace(separator, ".");
+    return /^[+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:e[+-]?\d+)?$/i.test(normalized)
+      ? Number(normalized)
+      : NaN;
+  }
+  function displayExpression(value) {
+    const separator = decimalSeparator();
+    if (separator === ".") return value;
+    return value.replace(/(\d)\.(?=\d)/g, (_, digit) => digit + separator)
+      .replace(/(^|[^\w.])\.(?=\d)/g, (_, prefix) => prefix + separator);
+  }
+  function parseExpression(value) {
+    const separator = decimalSeparator();
+    if (separator === ".") return value;
+    const escaped = separator.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+    return value.replace(new RegExp(`(\\d)${escaped}(?=\\d)`, "g"), "$1.")
+      .replace(new RegExp(`(^|[^\\w.])${escaped}(?=\\d)`, "g"), "$10.");
+  }
   const unitsPerGrid = 40;
   let objects = [],
     tool = "select",
@@ -397,7 +445,7 @@
       ctx.fillStyle = "#687d83";
       ctx.font = "11px DM Sans, sans-serif";
       const axisNumber = (value) =>
-        String(Number((value / unitsPerGrid).toFixed(8)));
+        formatNumber(Number((value / unitsPerGrid).toFixed(8)));
       let labelStep = step;
       if (top <= 0 && bottom >= 0) {
         for (;;) {
@@ -463,7 +511,7 @@
           ctx.font = "12px DM Sans, sans-serif";
           ctx.fillStyle = o.color || "#344e55";
           ctx.fillText(
-            (Math.hypot(b.x - a.x, b.y - a.y) / unitsPerGrid).toFixed(2),
+            formatNumber(Math.hypot(b.x - a.x, b.y - a.y) / unitsPerGrid, 2),
             8,
             -8,
           );
@@ -482,7 +530,7 @@
         ctx.fillStyle = o.color || "#344e55";
         ctx.fillText(
           (length.approximate ? "≈" : "") +
-            (length.value / unitsPerGrid).toFixed(2),
+            formatNumber(length.value / unitsPerGrid, 2),
           8,
           -8,
         );
@@ -513,7 +561,7 @@
         ctx.font = "12px DM Sans, sans-serif";
         ctx.fillStyle = o.color || "#344e55";
         ctx.fillText(
-          (area.value / (unitsPerGrid * unitsPerGrid)).toFixed(2),
+          formatNumber(area.value / (unitsPerGrid * unitsPerGrid), 2),
           8,
           -8,
         );
@@ -527,12 +575,12 @@
       ) {
         ctx.save();
         let x = o.x, y = o.y, text = o.text;
-        if (o.type === "number") text = o.name + " = " + o.value;
+        if (o.type === "number") text = o.name + " = " + formatNumber(o.value);
         if (o.type === "expression") {
           const vars = expressionValues();
           try {
             text = o.name + " = " +
-              DynaExpressions.evaluate(o.expression, vars).toFixed(3);
+              formatNumber(DynaExpressions.evaluate(o.expression, vars), 3);
           } catch (e) {
             text = o.name + " = undefined";
           }
@@ -557,7 +605,7 @@
           ctx.strokeStyle = o.color || "#d18b55";
           ctx.lineWidth = 1.4 / zoom;
           ctx.stroke();
-          text = (d * 180 / Math.PI).toFixed(1) + "°";
+          text = formatNumber(d * 180 / Math.PI, 1) + "°";
         }
         ctx.translate(x, y);
         ctx.scale(1 / zoom, 1 / zoom);
@@ -846,9 +894,9 @@
     let details = "";
     if (o.type === "point") {
       details = `<span>x</span><strong>${
-        (o.x / unitsPerGrid).toFixed(2)
+        formatNumber(o.x / unitsPerGrid, 2)
       }</strong><span>y</span><strong>${
-        (displayY(o.y) / unitsPerGrid).toFixed(2)
+        formatNumber(displayY(o.y) / unitsPerGrid, 2)
       }</strong><span>${t("Constraint")}</span><strong>${
         escapeText(t(o.dependency?.type || "free"))
       }</strong><span>${t("Fixed")}</span><strong>${
@@ -859,19 +907,21 @@
         o.points.map(label).join(", ")
       }</strong>`;
     } else if (o.type === "number") {
-      details = `<span>${t("Value")}</span><strong>${o.value}</strong>`;
+      details = `<span>${t("Value")}</span><strong>${
+        formatNumber(o.value)
+      }</strong>`;
     } else if (o.type === "expression") {
       details = `<span>${t("Expression")}</span><strong>${
-        escapeText(o.expression)
+        escapeText(displayExpression(o.expression))
       }</strong>`;
     } else if (o.type === "text" || o.type === "comment") {
       details = `<span>${t("Text")}</span><strong>${
         escapeText(o.text)
       }</strong>`;
     } else if (o.type === "image") {
-      details = `<span>${t("Size")}</span><strong>${escapeText(o.width)} × ${
-        escapeText(o.height)
-      }</strong>`;
+      details = `<span>${t("Size")}</span><strong>${
+        escapeText(formatNumber(o.width))
+      } × ${escapeText(formatNumber(o.height))}</strong>`;
     } else if (o.type === "length") {
       details = `<span>${t("Object")}</span><strong>${label(o.shape)}</strong>`;
     } else if (o.type === "area") {
@@ -943,11 +993,14 @@
       return { x: o.x, y: o.y, width: o.width, height: o.height };
     }
     let text = o.text, x = o.x, y = o.y;
-    if (o.type === "number") text = o.name + " = " + o.value;
+    if (o.type === "number") text = o.name + " = " + formatNumber(o.value);
     if (o.type === "expression") {
       try {
         text = o.name + " = " +
-          DynaExpressions.evaluate(o.expression, expressionValues()).toFixed(3);
+          formatNumber(
+            DynaExpressions.evaluate(o.expression, expressionValues()),
+            3,
+          );
       } catch {
         text = o.name + " = undefined";
       }
@@ -958,18 +1011,18 @@
       if (!a || !b || a.invalid || b.invalid) return null;
       x = (a.x + b.x) / 2;
       y = (a.y + b.y) / 2;
-      text = (Math.hypot(b.x - a.x, b.y - a.y) / unitsPerGrid).toFixed(2);
+      text = formatNumber(Math.hypot(b.x - a.x, b.y - a.y) / unitsPerGrid, 2);
     } else if (o.type === "length") {
       const length = lengthOf(objects.find((p) => p.id === o.shape));
       if (!length) return null;
       ({ x, y } = length);
       text = (length.approximate ? "≈" : "") +
-        (length.value / unitsPerGrid).toFixed(2);
+        formatNumber(length.value / unitsPerGrid, 2);
     } else if (o.type === "area") {
       const area = areaOf(objects.find((p) => p.id === o.polygon));
       if (!area) return null;
       ({ x, y } = area);
-      text = (area.value / (unitsPerGrid * unitsPerGrid)).toFixed(2);
+      text = formatNumber(area.value / (unitsPerGrid * unitsPerGrid), 2);
     } else if (o.type === "angle") {
       const [a, b, c] = [o.a, o.b, o.c].map((id) =>
         objects.find((p) => p.id === id)
@@ -981,7 +1034,7 @@
         Math.atan2(a.y - b.y, a.x - b.x) - Math.atan2(c.y - b.y, c.x - b.x),
       ) % (2 * Math.PI);
       if (angle > Math.PI) angle = 2 * Math.PI - angle;
-      text = (angle * 180 / Math.PI).toFixed(1) + "°";
+      text = formatNumber(angle * 180 / Math.PI, 1) + "°";
     }
     const lines = String(text).split("\n");
     ctx.save();
@@ -3028,22 +3081,25 @@
       return;
     }
     if (tool === "coordinates") {
-      const x = prompt("X coordinate", (p.x / unitsPerGrid).toFixed(2));
+      const x = prompt("X coordinate", formatNumber(p.x / unitsPerGrid, 2));
       if (x === null) return;
       const y = prompt(
         "Y coordinate",
-        (displayY(p.y) / unitsPerGrid).toFixed(2),
+        formatNumber(displayY(p.y) / unitsPerGrid, 2),
       );
       if (y === null) return;
       if (
-        !x.trim() || !y.trim() || !Number.isFinite(Number(x)) ||
-        !Number.isFinite(Number(y))
+        !x.trim() || !y.trim() || !Number.isFinite(parseNumber(x)) ||
+        !Number.isFinite(parseNumber(y))
       ) {
         setStatus("Enter valid coordinates");
         return;
       }
       saveHistory();
-      addPoint({ x: Number(x) * unitsPerGrid, y: -Number(y) * unitsPerGrid });
+      addPoint({
+        x: parseNumber(x) * unitsPerGrid,
+        y: -parseNumber(y) * unitsPerGrid,
+      });
       setStatus("Point created");
       return;
     }
@@ -3168,11 +3224,13 @@
       if (tool === "affine") {
         const raw = prompt(
           "Matrix a,b,c,d,tx,ty: x′=a*x+b*y+tx; y′=c*x+d*y+ty",
-          "1,0,0,1,0,0",
+          decimalSeparator() === "," ? "1;0;0;1;0;0" : "1,0,0,1,0,0",
         );
         if (raw === null) return;
-        const fields = raw.split(",").map((x) => x.trim());
-        const values = fields.map(Number);
+        const fields = raw.split(
+          decimalSeparator() === "," && raw.includes(";") ? ";" : ",",
+        ).map((x) => x.trim());
+        const values = fields.map(parseNumber);
         if (
           values.length !== 6 || fields.some((x) => !x) ||
           values.some((x) => !Number.isFinite(x)) ||
@@ -3258,14 +3316,16 @@
         tool === "number" ? "1" : "1",
       );
       if (raw === null) return;
-      if (tool === "number" && (!raw.trim() || !Number.isFinite(Number(raw)))) {
+      if (
+        tool === "number" && (!raw.trim() || !Number.isFinite(parseNumber(raw)))
+      ) {
         setStatus("Enter a valid number");
         return;
       }
       if (tool === "expression") {
         const vars = expressionValues();
         try {
-          DynaExpressions.evaluate(raw, vars);
+          DynaExpressions.evaluate(parseExpression(raw), vars);
         } catch (e) {
           setStatus(e.message);
           return;
@@ -3279,7 +3339,9 @@
         name,
         x: p.x,
         y: p.y,
-        ...(tool === "number" ? { value: Number(raw) } : { expression: raw }),
+        ...(tool === "number"
+          ? { value: parseNumber(raw) }
+          : { expression: parseExpression(raw) }),
       });
       draw();
       setStatus("Value created");
@@ -3515,9 +3577,9 @@
       const pts = pending.slice();
       pending = [];
       if (tool === "circlefixed") {
-        const raw = prompt("Circle radius (grid units)", "2.5");
+        const raw = prompt("Circle radius (grid units)", formatNumber(2.5));
         if (raw === null) return;
-        const radius = Number(raw) * unitsPerGrid;
+        const radius = parseNumber(raw) * unitsPerGrid;
         if (!raw.trim() || !Number.isFinite(radius) || radius <= 0) {
           setStatus("Radius must be positive");
           return;
@@ -3542,7 +3604,7 @@
       } else if (tool === "regular") {
         const raw = prompt("Number of sides", "5");
         if (raw === null) return;
-        const count = Number(raw);
+        const count = parseNumber(raw);
         if (!Number.isInteger(count) || count < 3 || count > 100) {
           setStatus("Enter an integer from 3 to 100");
           return;
@@ -3713,12 +3775,12 @@
           b: b.id,
         });
       } else {
-        const raw = prompt("Segment length (grid units)", "2.5");
+        const raw = prompt("Segment length (grid units)", formatNumber(2.5));
         if (raw === null) {
           draw();
           return;
         }
-        const length = Number(raw) * unitsPerGrid;
+        const length = parseNumber(raw) * unitsPerGrid;
         if (!raw.trim() || !Number.isFinite(length) || length <= 0) {
           setStatus("Length must be positive");
           draw();
@@ -3821,7 +3883,7 @@
             pending = [];
             return;
           }
-          value = Number(raw);
+          value = parseNumber(raw);
           if (
             !raw.trim() || !Number.isFinite(value) ||
             tool === "dilate" && value === 0
@@ -4284,8 +4346,8 @@
   };
   canvas.onpointermove = (e) => {
     const s = pointer(e), p = world(s);
-    $("#coords").textContent = `x: ${(p.x / unitsPerGrid).toFixed(1)}  y: ${
-      (displayY(p.y) / unitsPerGrid).toFixed(1)
+    $("#coords").textContent = `x: ${formatNumber(p.x / unitsPerGrid, 1)}  y: ${
+      formatNumber(displayY(p.y) / unitsPerGrid, 1)
     }`;
     if (drag?.id) {
       previewCache = null;
@@ -4966,26 +5028,26 @@
   };
   function editObject(o) {
     if (o.type === "number") {
-      const value = prompt("Numeric value", String(o.value));
+      const value = prompt("Numeric value", formatNumber(o.value));
       if (value === null) return;
-      if (!value.trim() || !Number.isFinite(Number(value))) {
+      if (!value.trim() || !Number.isFinite(parseNumber(value))) {
         setStatus("Enter a valid number");
         return;
       }
       saveHistory();
-      o.value = Number(value);
+      o.value = parseNumber(value);
     } else if (o.type === "expression") {
-      const value = prompt("Expression", o.expression);
+      const value = prompt("Expression", displayExpression(o.expression));
       if (value === null) return;
       const vars = expressionValues(o.id);
       try {
-        DynaExpressions.evaluate(value, vars);
+        DynaExpressions.evaluate(parseExpression(value), vars);
       } catch (e) {
         setStatus(e.message);
         return;
       }
       saveHistory();
-      o.expression = value;
+      o.expression = parseExpression(value);
     } else if (o.type === "text" || o.type === "comment") {
       const value = prompt(
         o.type === "comment" ? "Comment text" : "Annotation text",
@@ -4995,20 +5057,21 @@
       saveHistory();
       o.text = value;
     } else if (o.type === "image") {
-      const width = prompt("Image width", String(o.width));
+      const width = prompt("Image width", formatNumber(o.width));
       if (width === null) return;
-      const height = prompt("Image height", String(o.height));
+      const height = prompt("Image height", formatNumber(o.height));
       if (height === null) return;
       if (
-        !Number.isFinite(Number(width)) || !Number.isFinite(Number(height)) ||
-        Number(width) <= 0 || Number(height) <= 0
+        !Number.isFinite(parseNumber(width)) ||
+        !Number.isFinite(parseNumber(height)) ||
+        parseNumber(width) <= 0 || parseNumber(height) <= 0
       ) {
         setStatus("Enter positive dimensions");
         return;
       }
       saveHistory();
-      o.width = Number(width);
-      o.height = Number(height);
+      o.width = parseNumber(width);
+      o.height = parseNumber(height);
     } else {
       setStatus("Select a text, image, number or expression");
       return;
@@ -5035,8 +5098,8 @@
   function showPointSettings(o) {
     pointSettingsId = o.id;
     $("#pointDescription").textContent = t("Point") + " " + o.label;
-    $("#pointX").value = String(o.x / unitsPerGrid);
-    $("#pointY").value = String(displayY(o.y) / unitsPerGrid);
+    $("#pointX").value = formatNumber(o.x / unitsPerGrid);
+    $("#pointY").value = formatNumber(displayY(o.y) / unitsPerGrid);
     $("#pointFixed").checked = !!o.fixed;
     const dependent = !!o.dependency;
     $("#pointX").disabled = dependent;
@@ -5080,8 +5143,8 @@
       return;
     }
     const xText = $("#pointX").value.trim(), yText = $("#pointY").value.trim();
-    const x = Number(xText) * unitsPerGrid,
-      y = Number(yText) * unitsPerGrid,
+    const x = parseNumber(xText) * unitsPerGrid,
+      y = parseNumber(yText) * unitsPerGrid,
       fixed = $("#pointFixed").checked;
     if (!xText || !yText || !Number.isFinite(x) || !Number.isFinite(y)) {
       setStatus("Enter valid coordinates");
