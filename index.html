@@ -12,13 +12,13 @@
     <nav class="tools" aria-label="Construction tools">
       <details id="toolMenu" class="tool-menu">
         <summary id="toolMenuSummary" class="tool-menu-summary">
-          <span class="tool-menu-caption">Tool</span>
+          <span class="tool-menu-caption" data-i18n="Tool">Tool</span>
           <img id="activeToolIcon" src="assets/legacy-icons-svg/select.svg" alt="" width="28" height="28">
           <span id="activeToolLabel">Select</span><span class="tool-menu-arrow" aria-hidden="true">▾</span>
         </summary>
         <div class="tool-menu-panel" aria-label="Choose a construction tool">
           <section class="tool-menu-group">
-            <h2>Select and points</h2>
+            <h2 data-i18n="Select and points">Select and points</h2>
             <div class="tool-menu-items">
               <button class="menu-tool" type="button" data-tool="select" data-label="Select" aria-pressed="true" title="Select and move (V)"><img src="assets/legacy-icons-svg/select.svg" alt="" width="28" height="28"><span>Select</span></button>
               <button class="menu-tool" type="button" data-tool="delete" data-label="Delete" aria-pressed="false" title="Delete an object and its dependents"><img src="assets/legacy-icons-svg/delete.svg" alt="" width="28" height="28"><span>Delete</span></button>
@@ -31,7 +31,7 @@
             </div>
           </section>
           <section class="tool-menu-group">
-            <h2>Lines and shapes</h2>
+            <h2 data-i18n="Lines and shapes">Lines and shapes</h2>
             <div class="tool-menu-items">
               <button class="menu-tool" type="button" data-tool="segment" data-label="Segment" aria-pressed="false" title="Segment between two points (S)"><img src="assets/legacy-icons-svg/segment.svg" alt="" width="28" height="28"><span>Segment</span></button>
               <button class="menu-tool" type="button" data-tool="fixedsegment" data-label="Fixed-length segment" aria-pressed="false" title="Segment with specified length"><img src="assets/legacy-icons-svg/fixedsegment.svg" alt="" width="28" height="28"><span>Fixed-length segment</span></button>
@@ -48,7 +48,7 @@
             </div>
           </section>
           <section class="tool-menu-group">
-            <h2>Derived constructions</h2>
+            <h2 data-i18n="Derived constructions">Derived constructions</h2>
             <div class="tool-menu-items">
               <button class="menu-tool" type="button" data-tool="parallel" data-label="Parallel" aria-pressed="false" title="Parallel line through a point"><img src="assets/legacy-icons-svg/parallel.svg" alt="" width="28" height="28"><span>Parallel</span></button>
               <button class="menu-tool" type="button" data-tool="perpendicular" data-label="Perpendicular" aria-pressed="false" title="Perpendicular line through a point"><img src="assets/legacy-icons-svg/perpendicular.svg" alt="" width="28" height="28"><span>Perpendicular</span></button>
@@ -64,7 +64,7 @@
             </div>
           </section>
           <section class="tool-menu-group">
-            <h2>Transformations</h2>
+            <h2 data-i18n="Transformations">Transformations</h2>
             <div class="tool-menu-items">
               <button class="menu-tool" type="button" data-tool="translate" data-label="Translation" aria-pressed="false" title="Translate an object by two points"><img src="assets/legacy-icons-svg/translate.svg" alt="" width="28" height="28"><span>Translation</span></button>
               <button class="menu-tool" type="button" data-tool="rotate" data-label="Rotation" aria-pressed="false" title="Rotate an object around a center"><img src="assets/legacy-icons-svg/rotate.svg" alt="" width="28" height="28"><span>Rotation</span></button>
@@ -77,7 +77,7 @@
             </div>
           </section>
           <section class="tool-menu-group">
-            <h2>Measurements</h2>
+            <h2 data-i18n="Measurements">Measurements</h2>
             <div class="tool-menu-items">
               <button class="menu-tool" type="button" data-tool="distance" data-label="Distance" aria-pressed="false" title="Measure distance"><img src="assets/legacy-icons-svg/distance.svg" alt="" width="28" height="28"><span>Distance</span></button>
               <button class="menu-tool" type="button" data-tool="length" data-label="Length" aria-pressed="false" title="Measure a segment, vector, circle, arc, or ellipse"><img src="assets/legacy-icons-svg/length.svg" alt="" width="28" height="28"><span>Length</span></button>
@@ -86,7 +86,7 @@
             </div>
           </section>
           <section class="tool-menu-group">
-            <h2>Annotations and values</h2>
+            <h2 data-i18n="Annotations and values">Annotations and values</h2>
             <div class="tool-menu-items">
               <button class="menu-tool" type="button" data-tool="text" data-label="Text" aria-pressed="false" title="Add a text annotation"><img src="assets/legacy-icons-svg/text.svg" alt="" width="28" height="28"><span>Text</span></button>
               <button class="menu-tool" type="button" data-tool="comment" data-label="Comment" aria-pressed="false" title="Place a comment"><img src="assets/legacy-icons-svg/comment.svg" alt="" width="28" height="28"><span>Comment</span></button>
@@ -98,25 +98,26 @@
         </div>
       </details>
     </nav>
-    <div class="actions"><button id="undo" title="Undo">↶</button><button id="redo" title="Redo">↷</button><i></i><label class="color-control" title="Color of the selected object">Color <input id="objectColor" type="color" value="#000000" disabled></label><button id="resetColor" title="Restore the selected object’s default color" disabled>Reset color</button><button id="pointOptions" title="Edit selected point">Point settings</button><button id="gridSnap" type="button" aria-pressed="false" title="Snap new and moved free points to the grid">Snap: off</button><button id="axisLabels" type="button" aria-pressed="false" title="Show coordinate numbers on the axes">Axis numbers: off</button><button id="new">New</button><button id="open">Open</button><button id="save" class="primary">Save</button><input id="imageFile" type="file" accept="image/*" hidden><input id="file" type="file" accept=".json,application/json" hidden></div>
+    <div class="actions"><label class="language-control"><span data-i18n="Language">Language</span> <select id="language" aria-label="Language"><option value="en">English</option><option value="de">Deutsch</option></select></label><button id="undo" title="Undo">↶</button><button id="redo" title="Redo">↷</button><i></i><label class="color-control" title="Color of the selected object"><span data-i18n="Color">Color</span> <input id="objectColor" type="color" value="#000000" disabled></label><button id="resetColor" title="Restore the selected object’s default color" disabled data-i18n="Reset color">Reset color</button><button id="pointOptions" title="Edit selected point" data-i18n="Point settings">Point settings</button><button id="gridSnap" type="button" aria-pressed="false" title="Snap new and moved free points to the grid">Snap: off</button><button id="axisLabels" type="button" aria-pressed="false" title="Show coordinate numbers on the axes">Axis numbers: off</button><button id="new" data-i18n="New">New</button><button id="open" data-i18n="Open">Open</button><button id="save" class="primary" data-i18n="Save">Save</button><input id="imageFile" type="file" accept="image/*" hidden><input id="file" type="file" accept=".json,application/json" hidden></div>
   </header>
   <nav class="favorites" aria-label="Favorite tools">
-    <span class="favorites-label">Favorites</span>
+    <span class="favorites-label" data-i18n="Favorites">Favorites</span>
     <div id="favoriteTools" class="favorite-tools"></div>
-    <button id="favoriteToggle" class="favorite-toggle" type="button">Add current tool</button>
+    <button id="favoriteToggle" class="favorite-toggle" type="button" data-i18n="Add current tool">Add current tool</button>
   </nav>
   <main><section class="stage"><canvas id="board" tabindex="0" aria-label="Geometry construction canvas"></canvas><div id="notice" class="notice" role="status" aria-live="polite">Ready</div><div id="hint" class="hint">Select and drag points · Choose a tool to construct</div><div class="zoom"><button id="zoomOut">−</button><span id="zoomText">100%</span><button id="zoomIn">+</button><button id="fit" title="Fit drawing">⌗</button></div></section>
-  <aside class="sidebar"><div class="panel-head"><div><span class="eyebrow">DRAWING</span><h1 id="drawingName">Untitled construction</h1></div><button id="rename" title="Rename">✎</button></div><div class="section-title">OBJECTS <span id="objectCount">0</span></div><div id="objectList" class="object-list"><div class="empty">Your construction objects will appear here.</div></div><div class="inspector"><div class="section-title">INSPECTOR</div><div id="inspectContent" class="inspect-empty">Select an object to see its details.</div></div><div class="sidebar-foot"><span class="status-dot"></span><span id="status">Ready</span><span class="coordinates" id="coords">x: — &nbsp; y: —</span></div></aside></main>
+  <aside class="sidebar"><div class="panel-head"><div><span class="eyebrow" data-i18n="DRAWING">DRAWING</span><h1 id="drawingName">Untitled construction</h1></div><button id="rename" title="Rename">✎</button></div><div class="section-title"><span data-i18n="OBJECTS">OBJECTS</span> <span id="objectCount">0</span></div><div id="objectList" class="object-list"><div class="empty">Your construction objects will appear here.</div></div><div class="inspector"><div class="section-title" data-i18n="INSPECTOR">INSPECTOR</div><div id="inspectContent" class="inspect-empty">Select an object to see its details.</div></div><div class="sidebar-foot"><span class="status-dot"></span><span id="status">Ready</span><span class="coordinates" id="coords">x: — &nbsp; y: —</span></div></aside></main>
   <dialog id="pointDialog" aria-labelledby="pointDialogTitle">
     <form id="pointForm">
-      <h2 id="pointDialogTitle">Point settings</h2>
+      <h2 id="pointDialogTitle" data-i18n="Point settings">Point settings</h2>
       <p id="pointDescription"></p>
-      <div class="point-coordinates"><label>X coordinate <input id="pointX" type="number" step="any" required></label><label>Y coordinate <input id="pointY" type="number" step="any" required></label></div>
-      <label class="point-fixed"><input id="pointFixed" type="checkbox"> Fix point in place</label>
+      <div class="point-coordinates"><label><span data-i18n="X coordinate">X coordinate</span> <input id="pointX" type="number" step="any" required></label><label><span data-i18n="Y coordinate">Y coordinate</span> <input id="pointY" type="number" step="any" required></label></div>
+      <label class="point-fixed"><input id="pointFixed" type="checkbox"> <span data-i18n="Fix point in place">Fix point in place</span></label>
       <p id="pointConstraint"></p>
-      <div class="dialog-actions"><button id="pointRelease" type="button">Release from object</button><button id="pointCancel" type="button">Cancel</button><button type="submit" class="primary">Apply</button></div>
+      <div class="dialog-actions"><button id="pointRelease" type="button" data-i18n="Release from object">Release from object</button><button id="pointCancel" type="button" data-i18n="Cancel">Cancel</button><button type="submit" class="primary" data-i18n="Apply">Apply</button></div>
     </form>
   </dialog>
+  <script src="translations.js"></script>
   <script src="geometry.js"></script>
   <script src="rational.js"></script>
   <script src="expressions.js"></script>

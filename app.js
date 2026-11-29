@@ -30,6 +30,53 @@
     if (o.type === "ellipse" || o.type === "ellipsearc") return "#60808a";
     return colors[o.type] || "#597c82";
   }
+  const languageKey = "dynageoweb.language.v1";
+  let language = "en", lastStatus = "Ready";
+  try {
+    const savedLanguage = localStorage.getItem(languageKey);
+    language = DynaTranslations[savedLanguage] ? savedLanguage : "en";
+  } catch {}
+  function t(value) {
+    const dictionary = DynaTranslations[language];
+    if (!dictionary) return value;
+    if (dictionary[value]) return dictionary[value];
+    if (language !== "de") return value;
+    let match = /^Tool: (.+)$/.exec(value);
+    if (match) {
+      return "Werkzeug: " + t(
+        toolOptions().find((o) => o.dataset.tool === match[1])?.dataset.label ||
+          match[1],
+      );
+    }
+    match = /^Click two points to create a (.+)$/.exec(value);
+    if (match) return "Zwei Punkte für " + t(match[1]) + " anklicken";
+    match = /^Delete (.+) and (\d+) dependent objects?\?$/.exec(value);
+    if (match) return `${match[1]} und ${match[2]} abhängige Objekte löschen?`;
+    match =
+      /^(\d+) intersections?( \(approximate search\))? · click to create the nearest$/
+        .exec(value);
+    if (match) {
+      return `${match[1]} Schnittpunkte${
+        match[2] ? " (Näherungssuche)" : ""
+      } · klicken für den nächstgelegenen`;
+    }
+    if (value.startsWith("Unknown value: ")) {
+      return "Unbekannter Wert: " + value.slice(15);
+    }
+    if (value.endsWith(" · approximate search")) {
+      return t(value.slice(0, -21)) + " · Näherungssuche";
+    }
+    if (value.startsWith("Could not open this file: ")) {
+      return "Datei konnte nicht geöffnet werden: " + t(value.slice(26));
+    }
+    if (value.startsWith("Grid snapping ")) {
+      return "Rasterfang " +
+        (value.endsWith("on") ? "eingeschaltet" : "ausgeschaltet");
+    }
+    return value;
+  }
+  const prompt = (message, ...args) => globalThis.prompt(t(message), ...args);
+  const confirm = (message) => globalThis.confirm(t(message));
   const unitsPerGrid = 40;
   let objects = [],
     tool = "select",
@@ -265,8 +312,9 @@
     );
   const displayY = (y) => y === 0 ? 0 : -y;
   const setStatus = (s) => {
-    $("#status").textContent = s;
-    $("#notice").textContent = s;
+    lastStatus = s;
+    $("#status").textContent = t(s);
+    $("#notice").textContent = t(s);
   };
   function saveHistory() {
     previewCache = null;
@@ -753,10 +801,13 @@
     $("#objectCount").textContent = objects.filter((o) => !o.hidden).length;
     const list = $("#objectList");
     if (!objects.length) {
-      list.innerHTML =
-        '<div class="empty">Your construction objects will appear here.</div>';
+      list.innerHTML = `<div class="empty">${
+        t("Your construction objects will appear here.")
+      }</div>`;
       $("#inspectContent").className = "inspect-empty";
-      $("#inspectContent").textContent = "Select an object to see its details.";
+      $("#inspectContent").textContent = t(
+        "Select an object to see its details.",
+      );
       return;
     }
     list.innerHTML = objects.filter((o) => !o.hidden).slice().reverse().map(
@@ -772,7 +823,7 @@
             ? "╱"
             : "／"
         }</span><span>${escapeText(o.label)}</span><span class="object-sub">${
-          escapeText(o.type)
+          escapeText(t(o.type))
         }</span></div>`,
     ).join("");
     all(".object-row").forEach((row) =>
@@ -785,7 +836,7 @@
       box = $("#inspectContent");
     if (!o) {
       box.className = "inspect-empty";
-      box.textContent = "Select an object to see its details.";
+      box.textContent = t("Select an object to see its details.");
       return;
     }
     box.className = "inspect-grid";
@@ -797,40 +848,46 @@
         (o.x / unitsPerGrid).toFixed(2)
       }</strong><span>y</span><strong>${
         (displayY(o.y) / unitsPerGrid).toFixed(2)
-      }</strong><span>Constraint</span><strong>${
-        escapeText(o.dependency?.type || "free")
-      }</strong><span>Fixed</span><strong>${o.fixed ? "Yes" : "No"}</strong>`;
+      }</strong><span>${t("Constraint")}</span><strong>${
+        escapeText(t(o.dependency?.type || "free"))
+      }</strong><span>${t("Fixed")}</span><strong>${
+        t(o.fixed ? "Yes" : "No")
+      }</strong>`;
     } else if (o.type === "polygon") {
-      details = `<span>Vertices</span><strong>${
+      details = `<span>${t("Vertices")}</span><strong>${
         o.points.map(label).join(", ")
       }</strong>`;
     } else if (o.type === "number") {
-      details = `<span>Value</span><strong>${o.value}</strong>`;
+      details = `<span>${t("Value")}</span><strong>${o.value}</strong>`;
     } else if (o.type === "expression") {
-      details = `<span>Expression</span><strong>${
+      details = `<span>${t("Expression")}</span><strong>${
         escapeText(o.expression)
       }</strong>`;
     } else if (o.type === "text" || o.type === "comment") {
-      details = `<span>Text</span><strong>${escapeText(o.text)}</strong>`;
+      details = `<span>${t("Text")}</span><strong>${
+        escapeText(o.text)
+      }</strong>`;
     } else if (o.type === "image") {
-      details = `<span>Size</span><strong>${escapeText(o.width)} × ${
+      details = `<span>${t("Size")}</span><strong>${escapeText(o.width)} × ${
         escapeText(o.height)
       }</strong>`;
     } else if (o.type === "length") {
-      details = `<span>Object</span><strong>${label(o.shape)}</strong>`;
+      details = `<span>${t("Object")}</span><strong>${label(o.shape)}</strong>`;
     } else if (o.type === "area") {
-      details = `<span>Object</span><strong>${label(o.polygon)}</strong>`;
+      details = `<span>${t("Object")}</span><strong>${
+        label(o.polygon)
+      }</strong>`;
     } else if (o.type === "angle") {
-      details = `<span>Points</span><strong>${
+      details = `<span>${t("Points")}</span><strong>${
         [o.a, o.b, o.c].map(label).join(", ")
       }</strong>`;
     } else if (o.a != null && o.b != null) {
-      details = `<span>Points</span><strong>${label(o.a)}, ${
+      details = `<span>${t("Points")}</span><strong>${label(o.a)}, ${
         label(o.b)
       }</strong>`;
     }
-    box.innerHTML = `<span>Type</span><strong>${
-      escapeText(o.type)
+    box.innerHTML = `<span>${t("Type")}</span><strong>${
+      escapeText(t(o.type))
     }</strong>${details}`;
   }
   function snapPoint(p) {
@@ -4275,6 +4332,9 @@
           ? "Choose the second object"
           : "Click an object";
       }
+      if (tool === "intersection") {
+        $("#hint").textContent = t($("#hint").textContent);
+      }
       canvas.style.cursor = tool === "point"
         ? "crosshair"
         : hover
@@ -4320,8 +4380,10 @@
     return all(".menu-tool");
   }
   function toolLabel(value) {
-    return toolOptions().find((option) => option.dataset.tool === value)
-      ?.dataset.label || value;
+    return t(
+      toolOptions().find((option) => option.dataset.tool === value)
+        ?.dataset.label || value,
+    );
   }
   function toolIcon(value) {
     return `assets/legacy-icons-svg/${value}.svg`;
@@ -4377,15 +4439,20 @@
       remove.type = "button";
       remove.className = "favorite-remove";
       remove.textContent = "×";
-      remove.setAttribute("aria-label", "Remove " + label + " from favorites");
+      remove.setAttribute(
+        "aria-label",
+        language === "de"
+          ? label + " aus Favoriten entfernen"
+          : "Remove " + label + " from favorites",
+      );
       remove.onclick = () => changeFavorite(value, "remove");
       item.append(choose, remove);
       bar.append(item);
     }
     const pinned = favorites.includes(tool);
-    $("#favoriteToggle").textContent = pinned
-      ? "Remove current tool"
-      : "Add current tool";
+    $("#favoriteToggle").textContent = t(
+      pinned ? "Remove current tool" : "Add current tool",
+    );
     $("#favoriteToggle").setAttribute("aria-pressed", String(pinned));
   }
   function changeFavorite(value, focusTarget) {
@@ -4422,71 +4489,76 @@
     hover = null;
     hoverPoint = null;
     draw();
-    $("#hint").textContent = tool === "select"
-      ? "Select and drag points · Double-click text or values to edit"
-      : tool === "delete"
-      ? "Click an object to delete it"
-      : ["text", "comment", "number", "expression", "image"].includes(tool)
-      ? "Click an existing object to edit, or an empty area to create"
-      : tool === "point"
-      ? "Click anywhere to place a free point"
-      : tool === "coordinates"
-      ? "Click to enter point coordinates"
-      : ["rotate", "dilate", "reflectpoint", "translate"].includes(tool)
-      ? "Click an object, then its transformation points"
-      : tool === "radical"
-      ? "Click two circles to construct their radical axis"
-      : tool === "bind"
-      ? "Click a free point, then its parent object"
-      : tool === "invert"
-      ? "Click an object, then the inversion circle"
-      : tool === "affine"
-      ? "Click an object, then enter the affine map"
-      : tool === "repeatmap"
-      ? "Click an object to repeat the last map"
-      : ["tangent", "normal"].includes(tool)
-      ? "Click a point, then its curve"
-      : tool === "polar"
-      ? "Click a point, then a circle or ellipse"
-      : tool === "pole"
-      ? "Click a line, then a circle or ellipse"
-      : tool === "chord"
-      ? "Click a circle, then a line"
-      : tool === "arc"
-      ? "Click center, start, then end direction clockwise"
-      : tool === "reflect"
-      ? "Click a point, then its reflection axis"
-      : ["triangle", "circle3", "anglebisector"].includes(tool)
-      ? "Click three points"
-      : tool === "circlefixed"
-      ? "Click the center"
-      : tool === "regular"
-      ? "Click two adjacent vertices"
-      : ["bisector", "fixedsegment"].includes(tool)
-      ? "Click two points"
-      : tool === "polygon"
-      ? "Click vertices, then click the first point to close"
-      : tool === "area"
-      ? "Click a polygon, circle or ellipse to measure its area"
-      : tool === "length"
-      ? "Click a finite curve to measure its length"
-      : ["text", "comment", "number", "expression", "image"].includes(tool)
-      ? "Click to place " + tool
-      : tool === "angle"
-      ? "Click three points, with the vertex second"
-      : tool === "onshape"
-      ? "Click an object to place a constrained point"
-      : tool === "circle"
-      ? "Click a center point, then a point on the circle"
-      : tool === "intersection"
-      ? "Click two objects to mark their intersection"
-      : tool === "midpoint"
-      ? "Click two points to construct their midpoint"
-      : (tool === "parallel" || tool === "perpendicular" || tool === "foot")
-      ? "Click a point, then a line or segment"
-      : "Click two points to create a " + tool;
+    refreshToolHint();
     setStatus("Tool: " + tool);
     renderFavorites();
+  }
+  function refreshToolHint() {
+    $("#hint").textContent = t(
+      tool === "select"
+        ? "Select and drag points · Double-click text or values to edit"
+        : tool === "delete"
+        ? "Click an object to delete it"
+        : ["text", "comment", "number", "expression", "image"].includes(tool)
+        ? "Click an existing object to edit, or an empty area to create"
+        : tool === "point"
+        ? "Click anywhere to place a free point"
+        : tool === "coordinates"
+        ? "Click to enter point coordinates"
+        : ["rotate", "dilate", "reflectpoint", "translate"].includes(tool)
+        ? "Click an object, then its transformation points"
+        : tool === "radical"
+        ? "Click two circles to construct their radical axis"
+        : tool === "bind"
+        ? "Click a free point, then its parent object"
+        : tool === "invert"
+        ? "Click an object, then the inversion circle"
+        : tool === "affine"
+        ? "Click an object, then enter the affine map"
+        : tool === "repeatmap"
+        ? "Click an object to repeat the last map"
+        : ["tangent", "normal"].includes(tool)
+        ? "Click a point, then its curve"
+        : tool === "polar"
+        ? "Click a point, then a circle or ellipse"
+        : tool === "pole"
+        ? "Click a line, then a circle or ellipse"
+        : tool === "chord"
+        ? "Click a circle, then a line"
+        : tool === "arc"
+        ? "Click center, start, then end direction clockwise"
+        : tool === "reflect"
+        ? "Click a point, then its reflection axis"
+        : ["triangle", "circle3", "anglebisector"].includes(tool)
+        ? "Click three points"
+        : tool === "circlefixed"
+        ? "Click the center"
+        : tool === "regular"
+        ? "Click two adjacent vertices"
+        : ["bisector", "fixedsegment"].includes(tool)
+        ? "Click two points"
+        : tool === "polygon"
+        ? "Click vertices, then click the first point to close"
+        : tool === "area"
+        ? "Click a polygon, circle or ellipse to measure its area"
+        : tool === "length"
+        ? "Click a finite curve to measure its length"
+        : ["text", "comment", "number", "expression", "image"].includes(tool)
+        ? "Click to place " + tool
+        : tool === "angle"
+        ? "Click three points, with the vertex second"
+        : tool === "onshape"
+        ? "Click an object to place a constrained point"
+        : tool === "circle"
+        ? "Click a center point, then a point on the circle"
+        : tool === "intersection"
+        ? "Click two objects to mark their intersection"
+        : tool === "midpoint"
+        ? "Click two points to construct their midpoint"
+        : (tool === "parallel" || tool === "perpendicular" || tool === "foot")
+        ? "Click a point, then a line or segment"
+        : "Click two points to create a " + tool,
+    );
   }
   for (const option of toolOptions()) {
     option.onclick = () => {
@@ -4510,7 +4582,9 @@
     intersectionsPreview = [];
     hover = null;
     selected = null;
-    $("#drawingName").textContent = name;
+    $("#drawingName").textContent = name === "Untitled construction"
+      ? t(name)
+      : name;
     buttons();
     draw();
   }
@@ -4524,7 +4598,9 @@
     intersectionsPreview = [];
     lastTransform = null;
     name = "Untitled construction";
-    $("#drawingName").textContent = name;
+    $("#drawingName").textContent = name === "Untitled construction"
+      ? t(name)
+      : name;
     draw();
     setStatus("New drawing");
   };
@@ -4770,7 +4846,9 @@
         pending = [];
         intersectionsPreview = [];
         name = doc.name || "Imported construction";
-        $("#drawingName").textContent = name;
+        $("#drawingName").textContent = name === "Untitled construction"
+          ? t(name)
+          : name;
         selected = null;
         draw();
       } catch (err) {
@@ -4786,7 +4864,9 @@
           history,
           future,
         } = previous);
-        $("#drawingName").textContent = name;
+        $("#drawingName").textContent = name === "Untitled construction"
+          ? t(name)
+          : name;
         buttons();
         draw();
         throw err;
@@ -4904,14 +4984,15 @@
   }
   $("#axisLabels").onclick = () => {
     showAxisLabels = !showAxisLabels;
-    $("#axisLabels").textContent = "Axis numbers: " +
-      (showAxisLabels ? "on" : "off");
+    $("#axisLabels").textContent = t(
+      "Axis numbers: " + (showAxisLabels ? "on" : "off"),
+    );
     $("#axisLabels").setAttribute("aria-pressed", String(showAxisLabels));
     draw();
   };
   $("#gridSnap").onclick = () => {
     snap = !snap;
-    $("#gridSnap").textContent = "Snap: " + (snap ? "on" : "off");
+    $("#gridSnap").textContent = t("Snap: " + (snap ? "on" : "off"));
     $("#gridSnap").setAttribute("aria-pressed", String(snap));
     setStatus("Grid snapping " + (snap ? "on" : "off"));
     draw();
@@ -4919,7 +5000,7 @@
   let pointSettingsId = null;
   function showPointSettings(o) {
     pointSettingsId = o.id;
-    $("#pointDescription").textContent = "Point " + o.label;
+    $("#pointDescription").textContent = t("Point") + " " + o.label;
     $("#pointX").value = String(o.x / unitsPerGrid);
     $("#pointY").value = String(displayY(o.y) / unitsPerGrid);
     $("#pointFixed").checked = !!o.fixed;
@@ -4928,11 +5009,13 @@
     $("#pointY").disabled = dependent;
     $("#pointFixed").disabled = dependent;
     $("#pointRelease").hidden = o.dependency?.type !== "onshape";
-    $("#pointConstraint").textContent = o.dependency?.type === "onshape"
-      ? "This point follows an object. Release it to edit its coordinates."
-      : dependent
-      ? "This point is determined by its construction and cannot be edited directly."
-      : "A fixed point cannot be dragged.";
+    $("#pointConstraint").textContent = t(
+      o.dependency?.type === "onshape"
+        ? "This point follows an object. Release it to edit its coordinates."
+        : dependent
+        ? "This point is determined by its construction and cannot be edited directly."
+        : "A fixed point cannot be dragged.",
+    );
   }
   $("#pointOptions").onclick = () => {
     const o = objects.find((x) =>
@@ -4984,7 +5067,9 @@
     const n = prompt("Drawing name", name);
     if (n?.trim()) {
       name = n.trim();
-      $("#drawingName").textContent = name;
+      $("#drawingName").textContent = name === "Untitled construction"
+        ? t(name)
+        : name;
       setStatus("Drawing renamed");
     }
   };
@@ -5055,9 +5140,57 @@
       draw();
     }
   });
+  function translatePage() {
+    if (document.documentElement) document.documentElement.lang = language;
+    $("#language").value = language;
+    all("[data-i18n]").forEach((element) => {
+      element.textContent = t(element.dataset.i18n);
+    });
+    all("[title]").forEach((element) => {
+      if (!element.dataset.i18nTitle) element.dataset.i18nTitle = element.title;
+      element.title = t(element.dataset.i18nTitle);
+    });
+    all("[aria-label]").forEach((element) => {
+      if (!element.dataset.i18nAria) {
+        element.dataset.i18nAria = element.getAttribute("aria-label");
+      }
+      element.setAttribute("aria-label", t(element.dataset.i18nAria));
+    });
+    for (const option of toolOptions()) {
+      const label = option.querySelector?.("span");
+      if (label) label.textContent = t(option.dataset.label);
+      if (language === "de" && option.title === option.dataset.i18nTitle) {
+        option.title = t(option.dataset.label);
+      }
+    }
+    $("#activeToolLabel").textContent = toolLabel(tool);
+    $("#drawingName").textContent = name === "Untitled construction"
+      ? t(name)
+      : name;
+    $("#axisLabels").textContent = t(
+      "Axis numbers: " + (showAxisLabels ? "on" : "off"),
+    );
+    $("#gridSnap").textContent = t("Snap: " + (snap ? "on" : "off"));
+    refreshToolHint();
+    renderFavorites();
+    setStatus(lastStatus);
+    draw();
+    if ($("#pointDialog").open) {
+      const point = objects.find((o) => o.id === pointSettingsId);
+      if (point) showPointSettings(point);
+    }
+  }
+  $("#language").onchange = (event) => {
+    language = DynaTranslations[event.target.value] ? event.target.value : "en";
+    try {
+      localStorage.setItem(languageKey, language);
+    } catch {}
+    translatePage();
+  };
   addEventListener("resize", resize);
   loadFavorites();
   renderFavorites();
   buttons();
   resize();
+  translatePage();
 })();
