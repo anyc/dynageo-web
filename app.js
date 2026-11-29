@@ -30,6 +30,7 @@
     if (o.type === "ellipse" || o.type === "ellipsearc") return "#60808a";
     return colors[o.type] || "#597c82";
   }
+  const unitsPerGrid = 40;
   let objects = [],
     tool = "select",
     selected = null,
@@ -207,8 +208,8 @@
         o.type === "point" && !o.hidden && !o.invalid &&
         /^[A-Za-z_][A-Za-z_0-9]*$/.test(o.label)
       ) {
-        vars[o.label + "_x"] = o.x;
-        vars[o.label + "_y"] = displayY(o.y);
+        vars[o.label + "_x"] = o.x / unitsPerGrid;
+        vars[o.label + "_y"] = displayY(o.y) / unitsPerGrid;
       } else if (o.type === "number") vars[o.name] = o.value;
       else if (o.type === "expression") {
         try {
@@ -221,7 +222,7 @@
           vars[o.name || o.label.replace(/\s/g, "")] = Math.hypot(
             b.x - a.x,
             b.y - a.y,
-          );
+          ) / unitsPerGrid;
         }
       } else if (o.type === "angle") {
         const [a, b, c] = [o.a, o.b, o.c].map((id) =>
@@ -237,10 +238,16 @@
         }
       } else if (o.type === "length") {
         const length = lengthOf(objects.find((x) => x.id === o.shape));
-        if (length) vars[o.name || o.label.replace(/\s/g, "")] = length.value;
+        if (length) {
+          vars[o.name || o.label.replace(/\s/g, "")] = length.value /
+            unitsPerGrid;
+        }
       } else if (o.type === "area") {
         const area = areaOf(objects.find((x) => x.id === o.polygon));
-        if (area) vars[o.name || o.label.replace(/\s/g, "")] = area.value;
+        if (area) {
+          vars[o.name || o.label.replace(/\s/g, "")] = area.value /
+            (unitsPerGrid * unitsPerGrid);
+        }
       }
     }
     return vars;
@@ -336,7 +343,7 @@
     ctx.lineTo(0, bottom);
     ctx.stroke();
     if (showAxisLabels) {
-      const labelStep = step * Math.max(1, Math.ceil(55 / (step * zoom)));
+      const labelStep = step * Math.max(1, Math.ceil(30 / (step * zoom)));
       ctx.fillStyle = "#687d83";
       ctx.font = "11px DM Sans, sans-serif";
       if (top <= 0 && bottom >= 0) {
@@ -349,7 +356,7 @@
           ctx.translate(x, 0);
           ctx.scale(1 / zoom, 1 / zoom);
           ctx.fillText(
-            String(x === 0 ? 0 : x),
+            String(x === 0 ? 0 : x / unitsPerGrid),
             4,
             bottom * zoom < 18 ? -5 : 14,
           );
@@ -366,7 +373,7 @@
           ctx.save();
           ctx.translate(0, y);
           ctx.scale(1 / zoom, 1 / zoom);
-          const label = String(-y);
+          const label = String(-y / unitsPerGrid);
           ctx.fillText(
             label,
             right * zoom < 45 ? -ctx.measureText(label).width - 5 : 5,
@@ -387,7 +394,11 @@
           ctx.scale(1 / zoom, 1 / zoom);
           ctx.font = "12px DM Sans, sans-serif";
           ctx.fillStyle = o.color || "#344e55";
-          ctx.fillText(Math.hypot(b.x - a.x, b.y - a.y).toFixed(2), 8, -8);
+          ctx.fillText(
+            (Math.hypot(b.x - a.x, b.y - a.y) / unitsPerGrid).toFixed(2),
+            8,
+            -8,
+          );
           ctx.restore();
         }
       }
@@ -402,7 +413,8 @@
         ctx.font = "12px DM Sans, sans-serif";
         ctx.fillStyle = o.color || "#344e55";
         ctx.fillText(
-          (length.approximate ? "≈" : "") + length.value.toFixed(2),
+          (length.approximate ? "≈" : "") +
+            (length.value / unitsPerGrid).toFixed(2),
           8,
           -8,
         );
@@ -432,7 +444,11 @@
         ctx.scale(1 / zoom, 1 / zoom);
         ctx.font = "12px DM Sans, sans-serif";
         ctx.fillStyle = o.color || "#344e55";
-        ctx.fillText(area.value.toFixed(2), 8, -8);
+        ctx.fillText(
+          (area.value / (unitsPerGrid * unitsPerGrid)).toFixed(2),
+          8,
+          -8,
+        );
         ctx.restore();
       }
     }
@@ -758,9 +774,9 @@
     let details = "";
     if (o.type === "point") {
       details = `<span>x</span><strong>${
-        o.x.toFixed(2)
+        (o.x / unitsPerGrid).toFixed(2)
       }</strong><span>y</span><strong>${
-        displayY(o.y).toFixed(2)
+        (displayY(o.y) / unitsPerGrid).toFixed(2)
       }</strong><span>Constraint</span><strong>${
         escapeText(o.dependency?.type || "free")
       }</strong><span>Fixed</span><strong>${o.fixed ? "Yes" : "No"}</strong>`;
@@ -853,17 +869,18 @@
       if (!a || !b || a.invalid || b.invalid) return null;
       x = (a.x + b.x) / 2;
       y = (a.y + b.y) / 2;
-      text = Math.hypot(b.x - a.x, b.y - a.y).toFixed(2);
+      text = (Math.hypot(b.x - a.x, b.y - a.y) / unitsPerGrid).toFixed(2);
     } else if (o.type === "length") {
       const length = lengthOf(objects.find((p) => p.id === o.shape));
       if (!length) return null;
       ({ x, y } = length);
-      text = (length.approximate ? "≈" : "") + length.value.toFixed(2);
+      text = (length.approximate ? "≈" : "") +
+        (length.value / unitsPerGrid).toFixed(2);
     } else if (o.type === "area") {
       const area = areaOf(objects.find((p) => p.id === o.polygon));
       if (!area) return null;
       ({ x, y } = area);
-      text = area.value.toFixed(2);
+      text = (area.value / (unitsPerGrid * unitsPerGrid)).toFixed(2);
     } else if (o.type === "angle") {
       const [a, b, c] = [o.a, o.b, o.c].map((id) =>
         objects.find((p) => p.id === id)
@@ -2895,9 +2912,12 @@
       return;
     }
     if (tool === "coordinates") {
-      const x = prompt("X coordinate", p.x.toFixed(2));
+      const x = prompt("X coordinate", (p.x / unitsPerGrid).toFixed(2));
       if (x === null) return;
-      const y = prompt("Y coordinate", displayY(p.y).toFixed(2));
+      const y = prompt(
+        "Y coordinate",
+        (displayY(p.y) / unitsPerGrid).toFixed(2),
+      );
       if (y === null) return;
       if (
         !x.trim() || !y.trim() || !Number.isFinite(Number(x)) ||
@@ -2907,7 +2927,7 @@
         return;
       }
       saveHistory();
-      addPoint({ x: Number(x), y: -Number(y) });
+      addPoint({ x: Number(x) * unitsPerGrid, y: -Number(y) * unitsPerGrid });
       setStatus("Point created");
       return;
     }
@@ -3054,8 +3074,8 @@
             -values[1],
             -values[2],
             values[3],
-            values[4],
-            -values[5],
+            values[4] * unitsPerGrid,
+            -values[5] * unitsPerGrid,
           ],
         };
       }
@@ -3381,9 +3401,9 @@
       const pts = pending.slice();
       pending = [];
       if (tool === "circlefixed") {
-        const raw = prompt("Circle radius (drawing units)", "100");
+        const raw = prompt("Circle radius (grid units)", "2.5");
         if (raw === null) return;
-        const radius = Number(raw);
+        const radius = Number(raw) * unitsPerGrid;
         if (!raw.trim() || !Number.isFinite(radius) || radius <= 0) {
           setStatus("Radius must be positive");
           return;
@@ -3583,12 +3603,12 @@
           b: b.id,
         });
       } else {
-        const raw = prompt("Segment length (drawing units)", "100");
+        const raw = prompt("Segment length (grid units)", "2.5");
         if (raw === null) {
           draw();
           return;
         }
-        const length = Number(raw);
+        const length = Number(raw) * unitsPerGrid;
         if (!raw.trim() || !Number.isFinite(length) || length <= 0) {
           setStatus("Length must be positive");
           draw();
@@ -4156,8 +4176,8 @@
   };
   canvas.onpointermove = (e) => {
     const s = pointer(e), p = world(s);
-    $("#coords").textContent = `x: ${p.x.toFixed(1)}  y: ${
-      displayY(p.y).toFixed(1)
+    $("#coords").textContent = `x: ${(p.x / unitsPerGrid).toFixed(1)}  y: ${
+      (displayY(p.y) / unitsPerGrid).toFixed(1)
     }`;
     if (drag?.id) {
       previewCache = null;
@@ -4878,8 +4898,8 @@
   function showPointSettings(o) {
     pointSettingsId = o.id;
     $("#pointDescription").textContent = "Point " + o.label;
-    $("#pointX").value = String(o.x);
-    $("#pointY").value = String(displayY(o.y));
+    $("#pointX").value = String(o.x / unitsPerGrid);
+    $("#pointY").value = String(displayY(o.y) / unitsPerGrid);
     $("#pointFixed").checked = !!o.fixed;
     const dependent = !!o.dependency;
     $("#pointX").disabled = dependent;
@@ -4921,8 +4941,8 @@
       return;
     }
     const xText = $("#pointX").value.trim(), yText = $("#pointY").value.trim();
-    const x = Number(xText),
-      y = Number(yText),
+    const x = Number(xText) * unitsPerGrid,
+      y = Number(yText) * unitsPerGrid,
       fixed = $("#pointFixed").checked;
     if (!xText || !yText || !Number.isFinite(x) || !Number.isFinite(y)) {
       setStatus("Enter valid coordinates");
