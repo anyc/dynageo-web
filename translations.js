@@ -3,6 +3,11 @@ const DynaTranslations = {
   de: {
     "Language": "Sprache",
     "Settings": "Einstellungen",
+    "Point/line label size": "Namensgröße (Punkt/Gerade)",
+    "Label size must be a whole number from 8 to 48":
+      "Die Beschriftungsgröße muss eine ganze Zahl von 8 bis 48 sein",
+    "Label size changed for this session; browser storage is unavailable":
+      "Beschriftungsgröße für diese Sitzung geändert; Browserspeicher ist nicht verfügbar",
     "Properties": "Eigenschaften",
     "Object properties": "Objekteigenschaften",
     "Close properties": "Eigenschaften schließen",

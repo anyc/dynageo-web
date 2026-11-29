@@ -31,6 +31,8 @@
     return colors[o.type] || "#597c82";
   }
   const languageKey = "dynageoweb.language.v1";
+  const labelSizeKey = "dynageoweb.labelSize.v1";
+  let labelSize = 11;
   let language = "en", lastStatus = "Ready";
   try {
     const savedLanguage = localStorage.getItem(languageKey);
@@ -732,7 +734,7 @@
     ctx.save();
     ctx.translate(position.x, position.y);
     ctx.scale(1 / zoom, 1 / zoom);
-    ctx.font = "11px DM Sans, sans-serif";
+    ctx.font = `${labelSize}px DM Sans, sans-serif`;
     ctx.fillStyle = colorFor(o);
     ctx.fillText(o.lineName, 8, -8);
     ctx.restore();
@@ -866,7 +868,7 @@
     ctx.save();
     ctx.translate(o.x, o.y);
     ctx.scale(1 / zoom, 1 / zoom);
-    ctx.font = "11px DM Sans, sans-serif";
+    ctx.font = `${labelSize}px DM Sans, sans-serif`;
     ctx.fillStyle = "#53666c";
     if (o.label) ctx.fillText(o.label, 8, -8);
     ctx.restore();
@@ -5220,6 +5222,39 @@
     draw();
     setStatus("Object updated");
   }
+  function loadLabelSize() {
+    try {
+      const stored = localStorage.getItem(labelSizeKey);
+      const value = stored === null ? NaN : Number(stored);
+      labelSize = Number.isInteger(value) && value >= 8 && value <= 48
+        ? value
+        : 11;
+    } catch {
+      labelSize = 11;
+    }
+    $("#labelSize").value = String(labelSize);
+  }
+  $("#labelSize").oninput = (event) => {
+    const raw = event.target.value;
+    const value = raw === "" ? NaN : Number(raw);
+    if (!Number.isInteger(value) || value < 8 || value > 48) return;
+    labelSize = value;
+    try {
+      localStorage.setItem(labelSizeKey, String(value));
+    } catch {
+      setStatus(
+        "Label size changed for this session; browser storage is unavailable",
+      );
+    }
+    draw();
+  };
+  $("#labelSize").onchange = (event) => {
+    const value = event.target.value === "" ? NaN : Number(event.target.value);
+    if (!Number.isInteger(value) || value < 8 || value > 48) {
+      event.target.value = String(labelSize);
+      setStatus("Label size must be a whole number from 8 to 48");
+    }
+  };
   $("#axisLabels").onclick = () => {
     showAxisLabels = !showAxisLabels;
     $("#axisLabels").textContent = t(
@@ -5840,6 +5875,7 @@
   };
   addEventListener("resize", resize);
   loadFavorites();
+  loadLabelSize();
   renderFavorites();
   buttons();
   resize();
