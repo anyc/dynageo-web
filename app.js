@@ -700,6 +700,16 @@
       }]
       : null;
   }
+  function strokeShape(o, hot) {
+    if (o.id === selected) {
+      ctx.strokeStyle = "#e7a36b";
+      ctx.lineWidth = 5.5 / zoom;
+      ctx.stroke();
+    }
+    ctx.strokeStyle = hot && o.id !== selected ? "#d18b55" : colorFor(o);
+    ctx.lineWidth = (hot && o.id !== selected ? 3 : 1.7) / zoom;
+    ctx.stroke();
+  }
   function drawShape(o) {
     if (o.mappedDomain) {
       drawParametric(
@@ -741,11 +751,7 @@
         ctx.arc(0, 0, 1, 0, angle, !!o.anticlockwise);
       } else ctx.arc(0, 0, 1, 0, 2 * Math.PI);
       ctx.restore();
-      ctx.strokeStyle = o.id === (typeof hover === "object" ? hover?.id : hover)
-        ? "#d18b55"
-        : colorFor(o);
-      ctx.lineWidth = 1.7 / zoom;
-      ctx.stroke();
+      strokeShape(o, o.id === (typeof hover === "object" ? hover?.id : hover));
       return;
     }
     if (o.type === "polygon") {
@@ -757,11 +763,7 @@
       ctx.closePath();
       ctx.fillStyle = o.color ? o.color + "18" : "#287d7218";
       ctx.fill();
-      ctx.strokeStyle = o.id === (typeof hover === "object" ? hover?.id : hover)
-        ? "#d18b55"
-        : colorFor(o);
-      ctx.lineWidth = 1.7 / zoom;
-      ctx.stroke();
+      strokeShape(o, o.id === (typeof hover === "object" ? hover?.id : hover));
       return;
     }
     let a = objects.find((p) => p.id === o.a),
@@ -771,8 +773,6 @@
       ["distance", "angle", "text"].includes(o.type)
     ) return;
     const hot = o.id === (typeof hover === "object" ? hover?.id : hover);
-    ctx.strokeStyle = hot ? "#d18b55" : colorFor(o);
-    ctx.lineWidth = (hot ? 3 : 1.7) / zoom;
     ctx.beginPath();
     if (o.type === "arc") {
       const c = objects.find((p) => p.id === o.c);
@@ -815,7 +815,7 @@
       ctx.moveTo(a.x, a.y);
       ctx.lineTo(b.x, b.y);
     }
-    ctx.stroke();
+    strokeShape(o, hot);
   }
   function drawPoint(o) {
     if (o.invalid) return;
@@ -2048,9 +2048,7 @@
       } else ctx.lineTo(q.x, q.y);
       previous = q;
     }
-    ctx.strokeStyle = hot ? "#d18b55" : colorFor(shape);
-    ctx.lineWidth = (hot ? 3 : 1.7) / zoom;
-    ctx.stroke();
+    strokeShape(shape, hot);
   }
   function invertObject(source, circle) {
     if (
