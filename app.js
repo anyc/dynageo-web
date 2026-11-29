@@ -4595,11 +4595,21 @@
       item.append(choose, remove);
       bar.append(item);
     }
-    const pinned = favorites.includes(tool);
-    $("#favoriteToggle").textContent = t(
-      pinned ? "Remove current tool" : "Add current tool",
-    );
-    $("#favoriteToggle").setAttribute("aria-pressed", String(pinned));
+    for (const star of all(".tool-star")) {
+      const pinned = favorites.includes(star.dataset.tool);
+      const label = toolLabel(star.dataset.tool);
+      const description = language === "de"
+        ? (pinned
+          ? label + " aus Favoriten entfernen"
+          : label + " zu Favoriten hinzufügen")
+        : (pinned
+          ? "Remove " + label + " from favorites"
+          : "Add " + label + " to favorites");
+      star.textContent = pinned ? "★" : "☆";
+      star.setAttribute("aria-pressed", String(pinned));
+      star.setAttribute("aria-label", description);
+      star.title = description;
+    }
   }
   function changeFavorite(value, focusTarget) {
     const pinned = favorites.includes(value);
@@ -4613,8 +4623,8 @@
       const next = $("#favoriteTools")
         .children[Math.min(previousIndex, favorites.length - 1)];
       if (next?.firstElementChild) next.firstElementChild.focus();
-      else $("#favoriteToggle").focus();
-    } else if (focusTarget === "toggle") $("#favoriteToggle").focus();
+      else $("#toolMenuSummary").focus();
+    }
     setStatus(
       saved
         ? (pinned ? "Removed from favorites" : "Added to favorites")
@@ -4752,7 +4762,9 @@
       }
     }
   });
-  $("#favoriteToggle").onclick = () => changeFavorite(tool, "toggle");
+  for (const star of all(".tool-star")) {
+    star.onclick = () => changeFavorite(star.dataset.tool, "star");
+  }
   function restore(from, to) {
     if (!from.length) return;
     previewCache = null;
