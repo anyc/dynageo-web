@@ -302,6 +302,9 @@
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     draw();
   }
+  function gridStep() {
+    return unitsPerGrid * 2 ** Math.floor(Math.log2(1.4 / zoom));
+  }
   function draw() {
     if (geometryDirty) {
       updateDerivedPoints();
@@ -317,7 +320,7 @@
     // Grid extents are in world coordinates after the canvas transform.
     ctx.strokeStyle = "#eaf0f1";
     ctx.lineWidth = 1 / zoom;
-    const step = 40;
+    const step = gridStep();
     const left = (-w / 2 - pan.x) / zoom,
       right = (w / 2 - pan.x) / zoom,
       top = (-h / 2 - pan.y) / zoom,
@@ -541,8 +544,8 @@
     if (tool === "point" && hoverPoint) {
       ctx.beginPath();
       ctx.arc(
-        snap ? Math.round(hoverPoint.x / 40) * 40 : hoverPoint.x,
-        snap ? Math.round(hoverPoint.y / 40) * 40 : hoverPoint.y,
+        snapPoint(hoverPoint).x,
+        snapPoint(hoverPoint).y,
         5 / zoom,
         0,
         Math.PI * 2,
@@ -814,8 +817,9 @@
     }</strong>${details}`;
   }
   function snapPoint(p) {
+    const step = gridStep();
     return snap
-      ? { x: Math.round(p.x / 40) * 40, y: Math.round(p.y / 40) * 40 }
+      ? { x: Math.round(p.x / step) * step, y: Math.round(p.y / step) * step }
       : p;
   }
   function addPoint(p, dependency = null) {
@@ -4195,8 +4199,9 @@
           if (t !== null && t !== undefined) o.dependency.t = t;
         } else {
           const x = p.x - (drag.offsetX || 0), y = p.y - (drag.offsetY || 0);
-          o.x = snap && o.type === "point" ? Math.round(x / 40) * 40 : x;
-          o.y = snap && o.type === "point" ? Math.round(y / 40) * 40 : y;
+          const position = o.type === "point" ? snapPoint({ x, y }) : { x, y };
+          o.x = position.x;
+          o.y = position.y;
         }
         draw();
       }
@@ -4968,11 +4973,32 @@
   };
   $("#zoomIn").onclick = () => scale(1.2);
   $("#zoomOut").onclick = () => scale(1 / 1.2);
-  function scale(m) {
-    zoom = Math.max(.3, Math.min(4, zoom * m));
+  function scale(
+    m,
+    anchor = { x: canvas.clientWidth / 2, y: canvas.clientHeight / 2 },
+  ) {
+    const before = world(anchor);
+    zoom = Math.max(.05, Math.min(32, zoom * m));
+    pan = {
+      x: anchor.x - canvas.clientWidth / 2 - before.x * zoom,
+      y: anchor.y - canvas.clientHeight / 2 - before.y * zoom,
+    };
     $("#zoomText").textContent = Math.round(zoom * 100) + "%";
     draw();
   }
+  canvas.addEventListener("wheel", (event) => {
+    event.preventDefault();
+    const delta = event.deltaY *
+      (event.deltaMode === 1
+        ? 16
+        : event.deltaMode === 2
+        ? canvas.clientHeight
+        : 1);
+    scale(
+      Math.exp(-Math.max(-500, Math.min(500, delta)) * .0015),
+      pointer(event),
+    );
+  }, { passive: false });
   $("#fit").onclick = () => {
     zoom = 1;
     pan = { x: 0, y: 0 };
