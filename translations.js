@@ -2,6 +2,7 @@
 const DynaTranslations = {
   de: {
     "Language": "Sprache",
+    "Settings": "Einstellungen",
     "Tool": "Werkzeug",
     "Construction tools": "Konstruktionswerkzeuge",
     "Choose a construction tool": "Konstruktionswerkzeug auswählen",

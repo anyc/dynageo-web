@@ -98,7 +98,26 @@
         </div>
       </details>
     </nav>
-    <div class="actions"><label class="language-control"><span data-i18n="Language">Language</span> <select id="language" aria-label="Language"><option value="en">English</option><option value="de">Deutsch</option></select></label><button id="undo" title="Undo">↶</button><button id="redo" title="Redo">↷</button><i></i><label class="color-control" title="Color of the selected object"><span data-i18n="Color">Color</span> <input id="objectColor" type="color" value="#000000" disabled></label><button id="resetColor" title="Restore the selected object’s default color" disabled data-i18n="Reset color">Reset color</button><button id="pointOptions" title="Edit selected point" data-i18n="Point settings">Point settings</button><button id="gridSnap" type="button" aria-pressed="false" title="Snap new and moved free points to the grid">Snap: off</button><button id="axisLabels" type="button" aria-pressed="false" title="Show coordinate numbers on the axes">Axis numbers: off</button><button id="new" data-i18n="New">New</button><button id="open" data-i18n="Open">Open</button><button id="save" class="primary" data-i18n="Save">Save</button><input id="imageFile" type="file" accept="image/*" hidden><input id="file" type="file" accept=".json,application/json" hidden></div>
+    <div class="actions" id="actions">
+      <button id="undo" title="Undo">↶</button><button id="redo" title="Redo">↷</button><i></i>
+      <details id="colorMenu" class="toolbar-menu">
+        <summary id="colorMenuSummary" class="toolbar-menu-summary" title="Color of the selected object"><span id="colorSwatch" class="color-swatch" aria-hidden="true"></span><span data-i18n="Color">Color</span><span aria-hidden="true">▾</span></summary>
+        <div id="colorMenuPanel" class="toolbar-menu-panel">
+          <label class="color-control"><span data-i18n="Color">Color</span><input id="objectColor" type="color" value="#000000" disabled></label>
+          <button id="resetColor" type="button" title="Restore the selected object’s default color" disabled data-i18n="Reset color">Reset color</button>
+        </div>
+      </details>
+      <button id="pointOptions" title="Edit selected point" data-i18n="Point settings">Point settings</button>
+      <details id="settingsMenu" class="toolbar-menu">
+        <summary id="settingsMenuSummary" class="toolbar-menu-summary"><span data-i18n="Settings">Settings</span><span aria-hidden="true">▾</span></summary>
+        <div id="settingsMenuPanel" class="toolbar-menu-panel">
+          <label class="language-control"><span data-i18n="Language">Language</span><select id="language" aria-label="Language"><option value="en">English</option><option value="de">Deutsch</option></select></label>
+          <button id="gridSnap" type="button" aria-pressed="false" title="Snap new and moved free points to the grid">Snap: off</button>
+          <button id="axisLabels" type="button" aria-pressed="false" title="Show coordinate numbers on the axes">Axis numbers: off</button>
+        </div>
+      </details>
+      <button id="new" data-i18n="New">New</button><button id="open" data-i18n="Open">Open</button><button id="save" class="primary" data-i18n="Save">Save</button><input id="imageFile" type="file" accept="image/*" hidden><input id="file" type="file" accept=".json,application/json" hidden>
+    </div>
   </header>
   <nav class="favorites" aria-label="Favorite tools">
     <span class="favorites-label" data-i18n="Favorites">Favorites</span>

@@ -846,6 +846,10 @@
     const canColor = !!colored && colored.type !== "image";
     $("#objectColor").disabled = !canColor;
     $("#objectColor").value = canColor ? colorFor(colored) : "#000000";
+    $("#colorSwatch").style.backgroundColor = canColor
+      ? colorFor(colored)
+      : "transparent";
+    $("#colorSwatch").dataset.empty = String(!canColor);
     $("#resetColor").disabled = !canColor || !colored.color;
     $("#objectCount").textContent = objects.filter((o) => !o.hidden).length;
     const list = $("#objectList");
@@ -4658,9 +4662,50 @@
       $("#toolMenuSummary").focus();
     };
   }
+  const toolbarMenus = [
+    {
+      menu: $("#colorMenu"),
+      summary: $("#colorMenuSummary"),
+      panel: $("#colorMenuPanel"),
+    },
+    {
+      menu: $("#settingsMenu"),
+      summary: $("#settingsMenuSummary"),
+      panel: $("#settingsMenuPanel"),
+    },
+  ];
+  function positionToolbarMenus() {
+    for (const item of toolbarMenus) {
+      if (!item.menu.open) continue;
+      const rect = item.summary.getBoundingClientRect();
+      const width = Math.min(220, (globalThis.innerWidth || 800) - 16);
+      item.panel.style.left = Math.max(
+        8,
+        Math.min(rect.left, (globalThis.innerWidth || 800) - width - 8),
+      ) + "px";
+      item.panel.style.top = (rect.top + rect.height + 6) + "px";
+    }
+  }
+  for (const item of toolbarMenus) {
+    item.menu.ontoggle = () => {
+      if (!item.menu.open) return;
+      for (const other of toolbarMenus) {
+        if (other !== item) other.menu.open = false;
+      }
+      $("#toolMenu").open = false;
+      positionToolbarMenus();
+    };
+  }
+  $("#actions").addEventListener("scroll", positionToolbarMenus);
+  addEventListener("resize", positionToolbarMenus);
   document.addEventListener("click", (event) => {
     const menu = $("#toolMenu");
     if (menu.open && !menu.contains(event.target)) menu.open = false;
+    for (const item of toolbarMenus) {
+      if (item.menu.open && !item.menu.contains(event.target)) {
+        item.menu.open = false;
+      }
+    }
   });
   $("#favoriteToggle").onclick = () => changeFavorite(tool, "toggle");
   function restore(from, to) {
@@ -5205,7 +5250,17 @@
     draw();
   };
   addEventListener("keydown", (e) => {
-    if (e.target.matches("input, select, textarea")) return;
+    if (e.target.matches("input, select, textarea")) {
+      if (e.key === "Escape") {
+        for (const item of toolbarMenus) {
+          if (item.menu.open && item.menu.contains(e.target)) {
+            item.menu.open = false;
+            item.summary.focus();
+          }
+        }
+      }
+      return;
+    }
     if ((e.key === "Delete" || e.key === "Backspace") && selected != null) {
       e.preventDefault();
       deleteObject(objects.find((o) => o.id === selected));
@@ -5231,6 +5286,12 @@
       if ($("#toolMenu").open) {
         $("#toolMenu").open = false;
         $("#toolMenuSummary").focus();
+      }
+      for (const item of toolbarMenus) {
+        if (item.menu.open) {
+          item.menu.open = false;
+          item.summary.focus();
+        }
       }
       pending = [];
       intersectionsPreview = [];
