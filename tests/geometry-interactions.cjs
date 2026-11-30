@@ -41,6 +41,9 @@ source=source.replace(/\}\)\(\);\s*$/, `globalThis.api={setTool,reloadFavorites(
 })();`);
 vm.runInNewContext(source,sandbox);
 const api=sandbox.api;
+// The logo opens an accessible About dialog and the close button dismisses it.
+assert.match(markup,/href="https:\/\/github\.com\/RolandMech\/DynaGeo"/);
+element('#aboutOpen').click();assert.equal(element('#aboutDialog').open,true);element('#aboutClose').click();assert.equal(element('#aboutDialog').open,false);
 // Snap and axis numbers start enabled; disable them for tests that use arbitrary coordinates.
 assert.equal(element('#gridSnap').attributes['aria-pressed'],'true');assert.equal(element('#gridSnap').textContent,'Snap: on');assert.equal(element('#axisLabels').attributes['aria-pressed'],'true');assert.equal(element('#axisLabels').textContent,'Axis numbers: on');assert.ok(texts.some(t=>t.text==='1'));element('#gridSnap').click();element('#axisLabels').click();
 const favoriteLabel=item=>item.children[0].children[1].textContent;

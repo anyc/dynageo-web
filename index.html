@@ -8,7 +8,7 @@
 </head>
 <body>
   <header class="topbar">
-    <div class="brand"><span class="brand-mark">△</span><span>DynaGeo <small>WEB</small></span></div>
+    <button id="aboutOpen" class="brand" type="button" aria-label="About DynaGeo Web"><span class="brand-mark" aria-hidden="true">△</span><span>DynaGeo <small>WEB</small></span></button>
     <nav class="tools" aria-label="Construction tools">
       <details id="toolMenu" class="tool-menu">
         <summary id="toolMenuSummary" class="tool-menu-summary">
@@ -148,6 +148,15 @@
       <div class="property-color"><label class="color-control"><span data-i18n="Color">Color</span><input id="objectColor" type="color" value="#000000" disabled></label><button id="resetColor" type="button" title="Restore the selected object’s default color" disabled data-i18n="Reset color">Reset color</button></div>
     </div>
     <div class="sidebar-foot"><span class="status-dot"></span><span id="status">Ready</span><span class="coordinates" id="coords">x: — &nbsp; y: —</span></div></aside></main>
+  <dialog id="aboutDialog" aria-labelledby="aboutTitle">
+    <h2 id="aboutTitle" data-i18n="About DynaGeo Web">About DynaGeo Web</h2>
+    <p data-i18n="Version: 0.1">Version: 0.1</p>
+    <p><span data-i18n="This is an incomplete AI-generated port of">This is an incomplete AI-generated port of</span> <a href="https://github.com/RolandMech/DynaGeo" target="_blank" rel="noopener noreferrer">DynaGeo</a> <span data-i18n="by Roland Mechling.">by Roland Mechling.</span></p>
+    <p data-i18n="DynaGeo Web is licensed under the GNU General Public License, version 3.">DynaGeo Web is licensed under the GNU General Public License, version 3.</p>
+    <p><a href="LICENSE" data-i18n="Read the license">Read the license</a></p>
+    <p><a href="https://github.com/anyc/dynageo-web" target="_blank" rel="noopener noreferrer" data-i18n="DynaGeo Web on GitHub">DynaGeo Web on GitHub</a></p>
+    <div class="dialog-actions"><button id="aboutClose" type="button" class="primary" data-i18n="Close">Close</button></div>
+  </dialog>
   <dialog id="saveDialog" aria-labelledby="saveDialogTitle">
     <h2 id="saveDialogTitle" data-i18n="Save as">Save as</h2>
     <label class="save-format-control"><span data-i18n="Save format">Save format</span><select id="saveFormat"><option value="json">JSON (.json)</option><option value="geo">DynaGeo (.geo)</option><option value="geox">DynaGeo (.geox)</option></select></label>

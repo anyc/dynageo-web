@@ -2,6 +2,16 @@
 const DynaTranslations = {
   de: {
     "Language": "Sprache",
+    "About DynaGeo Web": "Über DynaGeo Web",
+    "Close": "Schließen",
+    "Version: 0.1": "Version: 0.1",
+    "This is an incomplete AI-generated port of":
+      "Dies ist eine unvollständige, KI-generierte Portierung von",
+    "by Roland Mechling.": "von Roland Mechling.",
+    "DynaGeo Web is licensed under the GNU General Public License, version 3.":
+      "DynaGeo Web steht unter der GNU General Public License, Version 3.",
+    "Read the license": "Lizenz lesen",
+    "DynaGeo Web on GitHub": "DynaGeo Web auf GitHub",
     "Settings": "Einstellungen",
     "Point/line label size": "Namensgröße (Punkt/Gerade)",
     "Label size must be a whole number from 8 to 48":

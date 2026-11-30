@@ -5171,6 +5171,8 @@
       if (error.name !== "AbortError") setStatus(error.message);
     }
   }
+  $("#aboutOpen").onclick = () => $("#aboutDialog").showModal();
+  $("#aboutClose").onclick = () => $("#aboutDialog").close();
   $("#save").onclick = exportDoc;
   $("#saveCancel").onclick = () => $("#saveDialog").close();
   $("#saveConfirm").onclick = () => {
