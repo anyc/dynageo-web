@@ -5,6 +5,9 @@ DynaGeo Web is an incomplete, AI-generated port of the original
 requires a web browser. Simply open the `index.html`. No webserver or separate
 script interpreter are necessary.
 
+The app can also be directly used:
+[https://dynageo-web.kicherer.org/](https://dynageo-web.kicherer.org/)
+
 As the original, DynaGeo Web is licensed under the [GNU General Public License,
 version 3](LICENSE).
 
