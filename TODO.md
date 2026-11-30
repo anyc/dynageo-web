@@ -23,4 +23,4 @@ The requested construction, constraint, transformation, measurement, and annotat
 
 ## Original file compatibility
 
-- [ ] Consider importing original Delphi `.geo` and `.geox` drawings. The web app currently saves and opens its own JSON format. Original-format compatibility was not part of the explicitly listed implementation milestone.
+- [ ] Extend the partial `.geo` / `.geox` XML importer and exporter to cover remaining original construction types, annotations, macros, animation, and old binary files. Verify exported drawings in the original application and improve appearance fidelity. Unsupported constructions are currently rejected.

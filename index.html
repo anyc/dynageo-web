@@ -111,7 +111,7 @@
           <button id="axisLabels" type="button" aria-pressed="true" title="Show coordinate numbers on the axes">Axis numbers: on</button>
         </div>
       </details>
-      <button id="new" data-i18n="New">New</button><button id="open" data-i18n="Open">Open</button><button id="save" class="primary" data-i18n="Save">Save</button><input id="imageFile" type="file" accept="image/*" hidden><input id="file" type="file" accept=".json,application/json" hidden>
+      <button id="new" data-i18n="New">New</button><button id="open" data-i18n="Open">Open</button><label class="save-format-control"><span data-i18n="Save as">Save as</span><select id="saveFormat" aria-label="Save format"><option value="json">JSON</option><option value="geo">DynaGeo .geo</option><option value="geox">DynaGeo .geox</option></select></label><button id="save" class="primary" data-i18n="Save">Save</button><input id="imageFile" type="file" accept="image/*" hidden><input id="file" type="file" accept=".json,.geo,.geox,application/json,application/xml,text/xml" hidden>
     </div>
   </header>
   <nav class="favorites" aria-label="Favorite tools">
@@ -155,6 +155,7 @@
     <div class="dialog-actions"><button id="deleteCancel" type="button" data-i18n="Cancel">Cancel</button><button id="deleteOnly" type="button" data-i18n="Delete only this object">Delete only this object</button><button id="deleteAll" type="button" class="primary" data-i18n="Delete with dependents">Delete with dependents</button></div>
   </dialog>
   <script src="translations.js"></script>
+  <script src="native-format.js"></script>
   <script src="geometry.js"></script>
   <script src="rational.js"></script>
   <script src="expressions.js"></script>

@@ -139,6 +139,8 @@ const DynaTranslations = {
     "New": "Neu",
     "Open": "Öffnen",
     "Save": "Speichern",
+    "Save as": "Format",
+    "Save format": "Speicherformat",
     "Favorites": "Favoriten",
     "Favorite tools": "Favorisierte Werkzeuge",
     "Add current tool": "Aktuelles Werkzeug hinzufügen",

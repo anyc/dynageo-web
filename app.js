@@ -62,6 +62,16 @@
         match[2] ? " (Näherungssuche)" : ""
       } · klicken für den nächstgelegenen`;
     }
+    if (value.startsWith("Cannot export original format: unsupported ")) {
+      return "Export im Originalformat nicht unterstützt: " + value.slice(43) +
+        ". Bitte JSON verwenden.";
+    }
+    if (value.startsWith("Unsupported original object: ")) {
+      return "Originalobjekt nicht unterstützt: " + value.slice(29);
+    }
+    if (value.startsWith("Unsupported original drawing: ")) {
+      return "Originalzeichnung nicht unterstützt: " + value.slice(30);
+    }
     if (value.startsWith("Unknown value: ")) {
       return "Unbekannter Wert: " + value.slice(15);
     }
@@ -5118,12 +5128,22 @@
       objects,
       lastTransform,
     };
-    const blob = new Blob([JSON.stringify(data, null, 2)], {
-        type: "application/json",
-      }),
-      a = document.createElement("a");
+    const format = $("#saveFormat").value || "json";
+    let output;
+    try {
+      output = format === "json"
+        ? JSON.stringify(data, null, 2)
+        : DynaGeoNative.writeXML(data, colorFor);
+    } catch (error) {
+      setStatus(error.message);
+      return;
+    }
+    const blob = new Blob([output], {
+      type: format === "json" ? "application/json" : "application/xml",
+    });
+    const a = document.createElement("a");
     a.href = URL.createObjectURL(blob);
-    a.download = name.toLowerCase().replace(/[^a-z0-9]+/g, "-") + ".json";
+    a.download = name.toLowerCase().replace(/[^a-z0-9]+/g, "-") + "." + format;
     a.click();
     URL.revokeObjectURL(a.href);
     setStatus("Drawing saved");
@@ -5134,7 +5154,9 @@
     const f = e.target.files[0];
     if (!f) return;
     try {
-      const doc = JSON.parse(await f.text());
+      const doc = /\.(geo|geox)$/i.test(f.name || "")
+        ? await DynaGeoNative.readFile(f)
+        : JSON.parse(await f.text());
       validateDocument(doc);
       const previous = {
         objects,
