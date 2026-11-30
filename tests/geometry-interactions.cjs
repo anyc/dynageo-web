@@ -39,6 +39,8 @@ source=source.replace(/\}\)\(\);\s*$/, `globalThis.api={setTool,reloadFavorites(
 })();`);
 vm.runInNewContext(source,sandbox);
 const api=sandbox.api;
+// Snap and axis numbers start enabled; disable them for tests that use arbitrary coordinates.
+assert.equal(element('#gridSnap').attributes['aria-pressed'],'true');assert.equal(element('#gridSnap').textContent,'Snap: on');assert.equal(element('#axisLabels').attributes['aria-pressed'],'true');assert.equal(element('#axisLabels').textContent,'Axis numbers: on');assert.ok(texts.some(t=>t.text==='1'));element('#gridSnap').click();element('#axisLabels').click();
 const favoriteLabel=item=>item.children[0].children[1].textContent;
 assert.ok(element('#favoriteTools').children.some(item=>favoriteLabel(item)==='Delete'&&item.children[0].children[0].src.endsWith('/delete.svg')));
 tools.find(t=>t.dataset.tool==='midpoint').click();assert.equal(element('#activeToolLabel').textContent,'Midpoint');assert.ok(element('#activeToolIcon').src.endsWith('/midpoint.svg'));assert.equal(element('#toolMenuSummary').focused,true);element('#toolMenu').open=true;docListeners.click({target:{}});assert.equal(element('#toolMenu').open,false);element('#toolMenu').open=true;listeners.keydown({target:{matches:()=>false},key:'Escape',ctrlKey:false,metaKey:false,altKey:false});assert.equal(element('#toolMenu').open,false);assert.equal(element('#toolMenuSummary').focused,true);assert.match(element('#hint').textContent,/midpoint/);listeners.keydown({target:{matches:()=>false},key:'l',ctrlKey:false,metaKey:false,altKey:false});assert.equal(element('#activeToolLabel').textContent,'Line');

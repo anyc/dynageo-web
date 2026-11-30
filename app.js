@@ -141,8 +141,8 @@
     future = [],
     name = "Untitled construction",
     dpr = 1,
-    snap = false,
-    showAxisLabels = false,
+    snap = true,
+    showAxisLabels = true,
     lastTransform = null,
     previewCache = null,
     geometryDirty = true;
@@ -5836,6 +5836,8 @@
       "Axis numbers: " + (showAxisLabels ? "on" : "off"),
     );
     $("#gridSnap").textContent = t("Snap: " + (snap ? "on" : "off"));
+    $("#gridSnap").setAttribute("aria-pressed", String(snap));
+    $("#axisLabels").setAttribute("aria-pressed", String(showAxisLabels));
     refreshToolHint();
     renderFavorites();
     setStatus(lastStatus);
