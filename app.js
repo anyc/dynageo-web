@@ -455,7 +455,7 @@
     ctx.stroke();
     if (showAxisLabels) {
       ctx.fillStyle = "#687d83";
-      ctx.font = "11px DM Sans, sans-serif";
+      ctx.font = "11px system-ui, sans-serif";
       const axisNumber = (value) =>
         formatNumber(Number((value / unitsPerGrid).toFixed(8)));
       let labelStep = step;
@@ -522,7 +522,7 @@
           ctx.save();
           ctx.translate((a.x + b.x) / 2, (a.y + b.y) / 2);
           ctx.scale(1 / zoom, 1 / zoom);
-          ctx.font = "12px DM Sans, sans-serif";
+          ctx.font = "12px system-ui, sans-serif";
           ctx.fillStyle = o.color || "#344e55";
           ctx.fillText(
             formatNumber(Math.hypot(b.x - a.x, b.y - a.y) / unitsPerGrid, 2),
@@ -540,7 +540,7 @@
         ctx.save();
         ctx.translate(length.x, length.y);
         ctx.scale(1 / zoom, 1 / zoom);
-        ctx.font = "12px DM Sans, sans-serif";
+        ctx.font = "12px system-ui, sans-serif";
         ctx.fillStyle = o.color || "#344e55";
         ctx.fillText(
           (length.approximate ? "≈" : "") +
@@ -572,7 +572,7 @@
         ctx.save();
         ctx.translate(area.x, area.y);
         ctx.scale(1 / zoom, 1 / zoom);
-        ctx.font = "12px DM Sans, sans-serif";
+        ctx.font = "12px system-ui, sans-serif";
         ctx.fillStyle = o.color || "#344e55";
         ctx.fillText(
           formatNumber(area.value / (unitsPerGrid * unitsPerGrid), 2),
@@ -623,7 +623,7 @@
         }
         ctx.translate(x, y);
         ctx.scale(1 / zoom, 1 / zoom);
-        ctx.font = "12px DM Sans, sans-serif";
+        ctx.font = "12px system-ui, sans-serif";
         ctx.fillStyle = o.color || "#344e55";
         String(text).split("\n").forEach((line, i) =>
           ctx.fillText(line, 8, -8 + i * 15)
@@ -760,7 +760,7 @@
     ctx.save();
     ctx.translate(position.x, position.y);
     ctx.scale(1 / zoom, 1 / zoom);
-    ctx.font = `${labelSize}px DM Sans, sans-serif`;
+    ctx.font = `${labelSize}px system-ui, sans-serif`;
     ctx.fillStyle = colorFor(o);
     ctx.fillText(o.lineName, 8, -8);
     ctx.restore();
@@ -894,7 +894,7 @@
     ctx.save();
     ctx.translate(o.x, o.y);
     ctx.scale(1 / zoom, 1 / zoom);
-    ctx.font = `${labelSize}px DM Sans, sans-serif`;
+    ctx.font = `${labelSize}px system-ui, sans-serif`;
     ctx.fillStyle = "#53666c";
     if (o.label) ctx.fillText(o.label, 8, -8);
     ctx.restore();
@@ -1216,7 +1216,7 @@
     }
     const lines = String(text).split("\n");
     ctx.save();
-    ctx.font = "12px DM Sans, sans-serif";
+    ctx.font = "12px system-ui, sans-serif";
     const width = Math.max(
       ...lines.map((line) => ctx.measureText(line).width),
       0,
