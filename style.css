@@ -64,3 +64,5 @@ canvas:focus-visible{outline:2px solid #287d72;outline-offset:-2px}
 .name-form{grid-template-columns:auto minmax(0,1fr) 34px;align-items:center;gap:8px}.name-form button{width:34px;height:34px;padding:0;font-size:16px}
 
 .label-size-control{display:flex;align-items:center;justify-content:space-between;gap:8px;min-height:34px;color:#53616b;font-size:12px}.label-size-control span:last-child{white-space:nowrap}.label-size-control input{width:58px;height:34px;padding:0 5px;border:1px solid #e2e8eb;border-radius:7px;background:#fff;color:#53616b;font:inherit}.label-size-control input:focus-visible{outline:2px solid #287d72;outline-offset:2px}
+
+.visibility-controls{display:flex;gap:7px;padding:0 21px 14px}.visibility-controls button{flex:1;min-width:0;border:1px solid #dce6e4;border-radius:7px;background:#fff;color:#53616b;padding:7px;font:500 11px 'DM Sans',sans-serif;cursor:pointer}.visibility-controls button:hover:not(:disabled){background:#f4f7f8}.visibility-controls button:disabled{opacity:.45;cursor:not-allowed}.visibility-controls button:focus-visible{outline:2px solid #287d72;outline-offset:2px}

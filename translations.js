@@ -9,6 +9,13 @@ const DynaTranslations = {
     "Label size changed for this session; browser storage is unavailable":
       "Beschriftungsgröße für diese Sitzung geändert; Browserspeicher ist nicht verfügbar",
     "Properties": "Eigenschaften",
+    "Hide object": "Objekt ausblenden",
+    "Show object": "Objekt einblenden",
+    "Show all objects": "Alle Objekte einblenden",
+    "Hidden": "Ausgeblendet",
+    "Object hidden": "Objekt ausgeblendet",
+    "Object shown": "Objekt eingeblendet",
+    "All objects shown": "Alle Objekte eingeblendet",
     "Object properties": "Objekteigenschaften",
     "Close properties": "Eigenschaften schließen",
     "Select an object": "Objekt auswählen",

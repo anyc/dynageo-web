@@ -501,9 +501,11 @@
         }
       }
     }
-    for (const o of objects) if (o.type !== "point" && !o.hidden) drawShape(o);
     for (const o of objects) {
-      if (o.type === "distance" && !o.hidden) {
+      if (o.type !== "point" && !o.hidden && !o.userHidden) drawShape(o);
+    }
+    for (const o of objects) {
+      if (o.type === "distance" && !o.hidden && !o.userHidden) {
         const a = objects.find((p) => p.id === o.a),
           b = objects.find((p) => p.id === o.b);
         if (a && b && !a.invalid && !b.invalid) {
@@ -522,7 +524,7 @@
       }
     }
     for (const o of objects) {
-      if (o.type === "length" && !o.hidden) {
+      if (o.type === "length" && !o.hidden && !o.userHidden) {
         const length = lengthOf(objects.find((p) => p.id === o.shape));
         if (!length) continue;
         ctx.save();
@@ -540,7 +542,7 @@
       }
     }
     for (const o of objects) {
-      if (o.type === "image" && !o.hidden) {
+      if (o.type === "image" && !o.hidden && !o.userHidden) {
         let image = imageCache.get(o.data);
         if (!image) {
           image = new Image();
@@ -554,7 +556,7 @@
       }
     }
     for (const o of objects) {
-      if (o.type === "area" && !o.hidden) {
+      if (o.type === "area" && !o.hidden && !o.userHidden) {
         const area = areaOf(objects.find((p) => p.id === o.polygon));
         if (!area) continue;
         ctx.save();
@@ -572,7 +574,7 @@
     }
     for (const o of objects) {
       if (
-        !o.hidden &&
+        !o.hidden && !o.userHidden &&
         ["text", "comment", "angle", "number", "expression"].includes(o.type)
       ) {
         ctx.save();
@@ -632,7 +634,9 @@
       ctx.fillStyle = "#d18b55";
       ctx.fill();
     }
-    for (const o of objects) if (o.type === "point" && !o.hidden) drawPoint(o);
+    for (const o of objects) {
+      if (o.type === "point" && !o.hidden && !o.userHidden) drawPoint(o);
+    }
     const highlightedAnnotation = objects.find((o) => o.id === hover);
     if (
       highlightedAnnotation &&
@@ -894,6 +898,11 @@
     updatePointForm(o);
     updateValueForm(o);
     updateNameForm(o);
+    $("#toggleVisibility").disabled = !o;
+    $("#toggleVisibility").textContent = t(
+      o?.userHidden ? "Show object" : "Hide object",
+    );
+    $("#showAllObjects").disabled = !visible.some((item) => item.userHidden);
     const canColor = !!o && o.type !== "image";
     $("#objectColor").disabled = !canColor;
     $("#objectColor").value = canColor ? colorFor(o) : "#000000";
@@ -901,7 +910,9 @@
     const select = $("#objectSelect");
     const signature = JSON.stringify([
       language,
-      visible.map((item) => [item.id, objectName(item), item.type]),
+      visible.map((
+        item,
+      ) => [item.id, objectName(item), item.type, !!item.userHidden]),
     ]);
     if (signature !== objectSelectorSignature) {
       select.innerHTML =
@@ -909,7 +920,9 @@
         visible.map((item) =>
           `<option value="${escapeText(item.id)}">${
             escapeText(objectName(item))
-          } · ${escapeText(t(item.type))}</option>`
+          } · ${escapeText(t(item.type))}${
+            item.userHidden ? " (" + escapeText(t("Hidden")) + ")" : ""
+          }</option>`
         ).join("");
       objectSelectorSignature = signature;
     }
@@ -1024,6 +1037,26 @@
     hover = null;
     draw();
   };
+  $("#toggleVisibility").onclick = () => {
+    const o = objects.find((item) => item.id === selected && !item.hidden);
+    if (!o) return;
+    saveHistory();
+    const wasHidden = !!o.userHidden;
+    if (wasHidden) delete o.userHidden;
+    else o.userHidden = true;
+    hover = null;
+    pending = [];
+    intersectionsPreview = [];
+    draw();
+    setStatus(wasHidden ? "Object shown" : "Object hidden");
+  };
+  $("#showAllObjects").onclick = () => {
+    if (!objects.some((o) => !o.hidden && o.userHidden)) return;
+    saveHistory();
+    for (const o of objects) if (!o.hidden) delete o.userHidden;
+    draw();
+    setStatus("All objects shown");
+  };
   function toggleProperties(open) {
     $("#propertiesPanel").dataset.open = String(open);
     $("#panelToggle").setAttribute("aria-expanded", String(open));
@@ -1082,7 +1115,7 @@
   function nearest(p) {
     let best = null, d = 12 / zoom;
     for (const o of objects) {
-      if (o.type === "point" && !o.hidden && !o.invalid) {
+      if (o.type === "point" && !o.hidden && !o.userHidden && !o.invalid) {
         let q = Math.hypot(o.x - p.x, o.y - p.y);
         if (q < d) {
           best = o;
@@ -1158,7 +1191,7 @@
   function pickAnnotation(p, type = null) {
     for (const o of [...objects].reverse()) {
       if (
-        !o.hidden && (!type || o.type === type) &&
+        !o.hidden && !o.userHidden && (!type || o.type === type) &&
         [
           "text",
           "comment",
@@ -1410,7 +1443,7 @@
   function pickShape(p) {
     for (const o of [...objects].reverse()) {
       if (
-        !o.hidden &&
+        !o.hidden && !o.userHidden &&
         ![
           "point",
           "distance",
@@ -4877,6 +4910,9 @@
         !Number.isFinite(o.id) || ids.has(o.id) || typeof o.label !== "string"
       ) throw Error("Invalid object");
       ids.add(o.id);
+      if (o.userHidden !== undefined && typeof o.userHidden !== "boolean") {
+        throw Error("Invalid object");
+      }
       if (o.lineName !== undefined && typeof o.lineName !== "string") {
         throw Error("Invalid object");
       }
