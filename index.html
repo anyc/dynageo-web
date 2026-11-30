@@ -141,6 +141,10 @@
         <p id="valueHelp"></p>
         <button type="submit" data-i18n="Apply">Apply</button>
       </form>
+      <div id="lineStyleControls" class="line-style-controls" hidden>
+        <label for="lineStyle" data-i18n="Line style">Line style</label><select id="lineStyle"><option value="solid" data-i18n="Solid">Solid</option><option value="dashed" data-i18n="Dashed">Dashed</option><option value="dotted" data-i18n="Dotted">Dotted</option><option value="dashdot" data-i18n="Dash-dot">Dash-dot</option></select>
+        <label for="lineWidth" data-i18n="Line width">Line width</label><input id="lineWidth" type="number" min="0.5" max="10" step="any" value="1.7">
+      </div>
       <div class="property-color"><label class="color-control"><span data-i18n="Color">Color</span><input id="objectColor" type="color" value="#000000" disabled></label><button id="resetColor" type="button" title="Restore the selected object’s default color" disabled data-i18n="Reset color">Reset color</button></div>
     </div>
     <div class="sidebar-foot"><span class="status-dot"></span><span id="status">Ready</span><span class="coordinates" id="coords">x: — &nbsp; y: —</span></div></aside></main>

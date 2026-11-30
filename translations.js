@@ -113,6 +113,15 @@ const DynaTranslations = {
     "Undo": "Rückgängig",
     "Redo": "Wiederholen",
     "Color": "Farbe",
+    "Line style": "Linienstil",
+    "Line width": "Linienbreite",
+    "Solid": "Durchgezogen",
+    "Dashed": "Gestrichelt",
+    "Dotted": "Gepunktet",
+    "Dash-dot": "Strichpunktiert",
+    "Line style updated": "Linienstil geändert",
+    "Line width must be between 0.5 and 10":
+      "Die Linienbreite muss zwischen 0,5 und 10 liegen",
     "Color of the selected object": "Farbe des ausgewählten Objekts",
     "Reset color": "Farbe zurücksetzen",
     "Restore the selected object’s default color":

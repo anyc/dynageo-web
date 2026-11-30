@@ -706,15 +706,27 @@
       }]
       : null;
   }
+  const lineStyles = {
+    solid: [],
+    dashed: [8, 5],
+    dotted: [2, 4],
+    dashdot: [8, 4, 2, 4],
+  };
   function strokeShape(o, hot) {
+    const width = o.lineWidth ?? 1.7;
+    ctx.setLineDash(
+      (lineStyles[o.lineStyle] || lineStyles.solid).map((v) => v / zoom),
+    );
     if (o.id === selected) {
       ctx.strokeStyle = "#e7a36b";
-      ctx.lineWidth = 5.5 / zoom;
+      ctx.lineWidth = (width + 3.8) / zoom;
       ctx.stroke();
     }
     ctx.strokeStyle = hot && o.id !== selected ? "#d18b55" : colorFor(o);
-    ctx.lineWidth = (hot && o.id !== selected ? 3 : 1.7) / zoom;
+    ctx.lineWidth = (hot && o.id !== selected ? Math.max(3, width) : width) /
+      zoom;
     ctx.stroke();
+    ctx.setLineDash([]);
   }
   function drawLineName(o, a, b) {
     if (!o.lineName || !["line", "ray", "segment", "vector"].includes(o.type)) {
@@ -898,6 +910,25 @@
     updatePointForm(o);
     updateValueForm(o);
     updateNameForm(o);
+    const canStyle = !!o &&
+      [
+        "line",
+        "ray",
+        "segment",
+        "vector",
+        "circle",
+        "arc",
+        "ellipse",
+        "ellipsearc",
+        "polygon",
+        "inverseCurve",
+        "mappedCurve",
+      ].includes(o.type);
+    $("#lineStyleControls").hidden = !canStyle;
+    $("#lineStyle").value = canStyle ? o.lineStyle || "solid" : "solid";
+    if (document.activeElement !== $("#lineWidth")) {
+      $("#lineWidth").value = String(canStyle ? o.lineWidth ?? 1.7 : 1.7);
+    }
     $("#toggleVisibility").disabled = !o;
     $("#toggleVisibility").textContent = t(
       o?.userHidden ? "Show object" : "Hide object",
@@ -4913,6 +4944,14 @@
       if (o.userHidden !== undefined && typeof o.userHidden !== "boolean") {
         throw Error("Invalid object");
       }
+      if (
+        o.lineStyle !== undefined && !Object.hasOwn(lineStyles, o.lineStyle)
+      ) throw Error("Invalid object");
+      if (
+        o.lineWidth !== undefined &&
+        (typeof o.lineWidth !== "number" || !Number.isFinite(o.lineWidth) ||
+          o.lineWidth < 0.5 || o.lineWidth > 10)
+      ) throw Error("Invalid object");
       if (o.lineName !== undefined && typeof o.lineName !== "string") {
         throw Error("Invalid object");
       }
@@ -5182,6 +5221,37 @@
     };
     reader.onerror = () => setStatus("Could not load image");
     reader.readAsDataURL(file);
+  };
+  $("#lineStyle").onchange = (event) => {
+    const o = objects.find((item) => item.id === selected && !item.hidden);
+    const style = event.target.value;
+    if (
+      !o || !Object.hasOwn(lineStyles, style) ||
+      (o.lineStyle || "solid") === style
+    ) return;
+    saveHistory();
+    if (style === "solid") delete o.lineStyle;
+    else o.lineStyle = style;
+    draw();
+    setStatus("Line style updated");
+  };
+  $("#lineWidth").onchange = (event) => {
+    const o = objects.find((item) => item.id === selected && !item.hidden);
+    if (!o) return;
+    const width = Number(event.target.value);
+    if (
+      !event.target.value.trim() || !Number.isFinite(width) || width < .5 ||
+      width > 10
+    ) {
+      event.target.value = String(o.lineWidth ?? 1.7);
+      setStatus("Line width must be between 0.5 and 10");
+      return;
+    }
+    if ((o.lineWidth ?? 1.7) === width) return;
+    saveHistory();
+    o.lineWidth = width;
+    draw();
+    setStatus("Line style updated");
   };
   $("#objectColor").onchange = (event) => {
     const o = objects.find((v) => v.id === selected && !v.hidden);
