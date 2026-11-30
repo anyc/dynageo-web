@@ -139,7 +139,9 @@ const DynaTranslations = {
     "New": "Neu",
     "Open": "Öffnen",
     "Save": "Speichern",
-    "Save as": "Format",
+    "Save as": "Speichern unter",
+    "Choose a .json, .geo, or .geox file name":
+      "Bitte einen Dateinamen mit .json, .geo oder .geox wählen",
     "Save format": "Speicherformat",
     "Favorites": "Favoriten",
     "Favorite tools": "Favorisierte Werkzeuge",

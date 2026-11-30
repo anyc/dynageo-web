@@ -111,7 +111,7 @@
           <button id="axisLabels" type="button" aria-pressed="true" title="Show coordinate numbers on the axes">Axis numbers: on</button>
         </div>
       </details>
-      <button id="new" data-i18n="New">New</button><button id="open" data-i18n="Open">Open</button><label class="save-format-control"><span data-i18n="Save as">Save as</span><select id="saveFormat" aria-label="Save format"><option value="json">JSON</option><option value="geo">DynaGeo .geo</option><option value="geox">DynaGeo .geox</option></select></label><button id="save" class="primary" data-i18n="Save">Save</button><input id="imageFile" type="file" accept="image/*" hidden><input id="file" type="file" accept=".json,.geo,.geox,application/json,application/xml,text/xml" hidden>
+      <button id="new" data-i18n="New">New</button><button id="open" data-i18n="Open">Open</button><button id="save" class="primary" data-i18n="Save">Save</button><input id="imageFile" type="file" accept="image/*" hidden><input id="file" type="file" accept=".json,.geo,.geox,application/json,application/xml,text/xml" hidden>
     </div>
   </header>
   <nav class="favorites" aria-label="Favorite tools">
@@ -148,6 +148,12 @@
       <div class="property-color"><label class="color-control"><span data-i18n="Color">Color</span><input id="objectColor" type="color" value="#000000" disabled></label><button id="resetColor" type="button" title="Restore the selected object’s default color" disabled data-i18n="Reset color">Reset color</button></div>
     </div>
     <div class="sidebar-foot"><span class="status-dot"></span><span id="status">Ready</span><span class="coordinates" id="coords">x: — &nbsp; y: —</span></div></aside></main>
+  <dialog id="saveDialog" aria-labelledby="saveDialogTitle">
+    <h2 id="saveDialogTitle" data-i18n="Save as">Save as</h2>
+    <label class="save-format-control"><span data-i18n="Save format">Save format</span><select id="saveFormat"><option value="json">JSON (.json)</option><option value="geo">DynaGeo (.geo)</option><option value="geox">DynaGeo (.geox)</option></select></label>
+    <p id="saveError" role="alert"></p>
+    <div class="dialog-actions"><button id="saveCancel" type="button" data-i18n="Cancel">Cancel</button><button id="saveConfirm" type="button" class="primary" data-i18n="Save">Save</button></div>
+  </dialog>
   <dialog id="deleteDialog" aria-labelledby="deleteDialogTitle" aria-describedby="deleteDialogDescription">
     <h2 id="deleteDialogTitle" data-i18n="Delete object">Delete object</h2>
     <p id="deleteDialogDescription"></p>

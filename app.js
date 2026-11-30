@@ -5120,7 +5120,7 @@
     }
     for (const o of doc.objects) visit(o);
   }
-  function exportDoc() {
+  function saveContents(format) {
     const data = {
       format: "DynaGeoWeb",
       version: 1,
@@ -5128,27 +5128,67 @@
       objects,
       lastTransform,
     };
-    const format = $("#saveFormat").value || "json";
-    let output;
-    try {
-      output = format === "json"
-        ? JSON.stringify(data, null, 2)
-        : DynaGeoNative.writeXML(data, colorFor);
-    } catch (error) {
-      setStatus(error.message);
-      return;
-    }
-    const blob = new Blob([output], {
+    const output = format === "json"
+      ? JSON.stringify(data, null, 2)
+      : DynaGeoNative.writeXML(data, colorFor);
+    return new Blob([output], {
       type: format === "json" ? "application/json" : "application/xml",
     });
-    const a = document.createElement("a");
-    a.href = URL.createObjectURL(blob);
-    a.download = name.toLowerCase().replace(/[^a-z0-9]+/g, "-") + "." + format;
-    a.click();
-    URL.revokeObjectURL(a.href);
-    setStatus("Drawing saved");
+  }
+  function saveBaseName() {
+    return name.toLowerCase().replace(/[^a-z0-9]+/g, "-") || "drawing";
+  }
+  async function exportDoc() {
+    if (typeof globalThis.showSaveFilePicker !== "function") {
+      $("#saveError").textContent = "";
+      $("#saveDialog").showModal();
+      return;
+    }
+    try {
+      const handle = await globalThis.showSaveFilePicker({
+        suggestedName: saveBaseName(),
+        excludeAcceptAllOption: true,
+        types: [
+          { description: "JSON", accept: { "application/json": [".json"] } },
+          {
+            description: "DynaGeo .geo",
+            accept: { "application/xml": [".geo"] },
+          },
+          {
+            description: "DynaGeo .geox",
+            accept: { "application/xml": [".geox"] },
+          },
+        ],
+      });
+      const format = /\.(json|geo|geox)$/i.exec(handle.name)?.[1].toLowerCase();
+      if (!format) throw Error(t("Choose a .json, .geo, or .geox file name"));
+      const blob = saveContents(format);
+      const writable = await handle.createWritable();
+      await writable.write(blob);
+      await writable.close();
+      setStatus("Drawing saved");
+    } catch (error) {
+      if (error.name !== "AbortError") setStatus(error.message);
+    }
   }
   $("#save").onclick = exportDoc;
+  $("#saveCancel").onclick = () => $("#saveDialog").close();
+  $("#saveConfirm").onclick = () => {
+    try {
+      const format = $("#saveFormat").value || "json";
+      const blob = saveContents(format);
+      const a = document.createElement("a");
+      a.href = URL.createObjectURL(blob);
+      a.download = saveBaseName() + "." + format;
+      a.click();
+      URL.revokeObjectURL(a.href);
+      $("#saveDialog").close();
+      setStatus("Drawing saved");
+    } catch (error) {
+      $("#saveError").textContent = t(error.message);
+      setStatus(error.message);
+    }
+  };
   $("#open").onclick = () => $("#file").click();
   $("#file").onchange = async (e) => {
     const f = e.target.files[0];
